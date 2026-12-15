@@ -14,6 +14,12 @@ The app check renders the panel offscreen. It checks the idle orb, compact liste
 
 Use `./scripts/check-app.sh --dark` to check dark mode. Add `--save-panels` to save the app’s own views in the ignored `.build/ui-check` directory. Saved images use a solid background so you can inspect the layout without capturing the desktop behind the glass.
 
+## Model providers
+
+The default suite checks request URLs, headers, image encoding and action schemas. `CloudTransportTests` intercepts HTTP in memory for OpenAI, Anthropic, Gemini and Ollama and sends each decoded action through the agent to Practice. It also checks oversized replies and cloud authentication failures. `CloudSessionTests` checks consent, cancellation and separation of provider keys. No real API key, account or local server is required. These fixtures cannot verify a live endpoint or the quality of a paid model.
+
+The [comparison with Freefall](../benchmarks/README.md) has two virtual screens and a separate scripted control. Its timing ends when a virtual executor receives a command. The latency tests below include the change in the Practice note.
+
 ## Optional inference checks
 
 After [installing the local models](GUIDE.md#local-models), run the MLX tests on Apple silicon. The packaged app check uses the same local runtime.
@@ -29,11 +35,11 @@ To check the Apple planner on a Mac with Apple Intelligence available, run `TEST
 
 ## Latency
 
-We ran [this build](https://github.com/nafisfaysal/OpenSkydive/tree/6a7bc3193d85a55789f81d0a1af6a35d06480947) on an M4 Pro with 48 GB of memory, macOS 26.6.2 and Fast pace. Each successful trial had to star the Practice note exactly once. The endpoint is a change in the note’s state. Rendering, human approval and other apps can add time.
+We measured the compact Qwen planner and the [earlier build](https://github.com/nafisfaysal/OpenSkydive/tree/6a7bc3193d85a55789f81d0a1af6a35d06480947) on an M4 Pro with 48 GB of memory, macOS 26.6.2 and Fast pace. Each successful trial had to star the Practice note exactly once. The endpoint is a change in the note’s state. Rendering, human approval and other apps can add time.
 
 ### Speech replay
 
-We played synthetic US English speech through Apple’s installed SpeechTranscriber in 20 ms blocks at normal speed. Each of ten test processes ran all three cases on fresh notes. All [30 trials](benchmarks/speech.csv) succeeded. The polite request must match an exact label without calling a planner.
+On the earlier build we played synthetic US English speech through Apple’s installed SpeechTranscriber in 20 ms blocks at normal speed. Each of ten test processes ran all three cases on fresh notes. All [30 trials](benchmarks/speech.csv) succeeded. The polite request must match an exact label without calling a planner.
 
 | Request | Listening mode | Start | Median to acceptance | Median to change | Range to change |
 | --- | --- | --- | ---: | ---: | ---: |
@@ -57,17 +63,19 @@ The timer starts when the agent receives text. **First change** ends when the Pr
 - **Polite** uses “Could you click the Star button?” with Vision OCR on a 928 × 268 rendering. A named click finishes after one action. With shortcuts on, the label must resolve without either model.
 - **Favorite** uses “Please mark this note as a favorite using the Star button.” with the note’s built-in labels. Qwen must plan and check the result with shortcuts on and off. With shortcuts on, the match must avoid Dexter. The Qwen-only control disables Dexter entirely.
 
+With the compact Qwen planner, all [110 warm trials](benchmarks/targeting-compact.csv) called the expected models and starred the note exactly once. We ran each trial on a fresh note and reversed the order of the model paths on alternate rounds. The first run with Qwen and Dexter starting cold took 14.64 seconds to change the note. Trial zero is excluded from all warm medians.
+
 | Path | Warm trials | Median to first change | Median to completion |
 | --- | ---: | ---: | ---: |
 | Direct command · known labels | 30 | 65 ms | 65 ms |
-| Direct command · Vision | 30 | 89 ms | 89 ms |
-| Polite request · Vision · shortcuts off | 10 | 2.66 s | 2.66 s |
-| Polite request · Vision · shortcuts on | 10 | 87 ms | 87 ms |
-| Favorite request · known labels · Qwen only | 10 | 858 ms | 1.90 s |
-| Favorite request · known labels · shortcuts off | 10 | 2.99 s | 3.96 s |
-| Favorite request · known labels · shortcuts on | 10 | 834 ms | 1.96 s |
+| Direct command · Vision | 30 | 88 ms | 88 ms |
+| Polite request · Vision · shortcuts off | 10 | 2.49 s | 2.49 s |
+| Polite request · Vision · shortcuts on | 10 | 85 ms | 86 ms |
+| Favorite request · known labels · Qwen only | 10 | 551 ms | 1.30 s |
+| Favorite request · known labels · shortcuts off | 10 | 2.64 s | 3.45 s |
+| Favorite request · known labels · shortcuts on | 10 | 509 ms | 1.30 s |
 
-All [110 warm trials](benchmarks/targeting.csv) produced the expected model calls and starred the note exactly once. The harness created a fresh note for each run and reversed the order on alternate runs. The first combined run took 12.32 seconds to change the note with both model processes starting cold. Trial zero is excluded from all warm medians.
+The [earlier measurements](benchmarks/targeting.csv) put the Qwen-only median at 858 ms and the favorite request with shortcuts on at 834 ms. These are separate runs on the same Mac. Machine load and changes to both prompt and label metadata can affect the difference.
 
 Qwen and Dexter were enabled in both halves of each pair. With shortcuts off, Dexter returned a point outside the text on all ten polite requests. OpenSkydive then used the uniquely requested label. With shortcuts on, it went straight to that label. In the CSV, `exact` counts label matches, including fallbacks, and `passes` counts Dexter predictions.
 
@@ -79,7 +87,7 @@ STUDY=1 TEST_MLX=1 ./scripts/test.sh --filter LatencyStudy > .build/latency.log
 python3 scripts/summarize-latency.py .build/latency.log .build/latency.csv
 ```
 
-Omit `TEST_MLX=1` for direct and OCR trials only. Set `SAMPLES` to change the number of warm pairs. The script also reports the median of the paired differences. The README compares the two medians for each request. The CSV includes all trials and times in milliseconds. Use `change` for the first note change and `total` for completion. In the app, [Activity](GUIDE.md#reading-your-timings) separates proposal, dispatch, action return and review wait.
+Omit `TEST_MLX=1` for direct and OCR trials only. Set `SAMPLES` to change the number of warm pairs. The script also reports the median of the paired differences. The CSV includes all trials and times in milliseconds. Use `change` for the first note change and `total` for completion. In the app, [Activity](GUIDE.md#reading-your-timings) separates proposal, dispatch, action return and review wait.
 
 ## Manual checks
 

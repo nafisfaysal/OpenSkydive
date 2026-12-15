@@ -1,0 +1,87 @@
+{
+  "app": "Music Player",
+  "width": 464,
+  "height": 180,
+  "labels": [
+    {
+      "title": "Previous",
+      "role": "AXButton",
+      "x": 16,
+      "y": 20,
+      "w": 136,
+      "h": 60
+    },
+    {
+      "title": "Play",
+      "role": "AXButton",
+      "x": 164,
+      "y": 20,
+      "w": 136,
+      "h": 60
+    },
+    {
+      "title": "Next",
+      "role": "AXButton",
+      "x": 312,
+      "y": 20,
+      "w": 136,
+      "h": 60
+    },
+    {
+      "title": "Shuffle",
+      "role": "AXButton",
+      "x": 16,
+      "y": 100,
+      "w": 136,
+      "h": 60
+    },
+    {
+      "title": "Repeat",
+      "role": "AXButton",
+      "x": 164,
+      "y": 100,
+      "w": 136,
+      "h": 60
+    },
+    {
+      "title": "Mute",
+      "role": "AXButton",
+      "x": 312,
+      "y": 100,
+      "w": 136,
+      "h": 60
+    }
+  ],
+  "cases": [
+    {
+      "name": "repeat",
+      "goal": "Click Repeat",
+      "id": 5
+    },
+    {
+      "name": "previous",
+      "goal": "Click Previous",
+      "id": 1
+    },
+    {
+      "name": "mute",
+      "goal": "Could you click the Mute button?",
+      "id": 6
+    },
+    {
+      "name": "shuffle",
+      "goal": "Can you please click Shuffle?",
+      "id": 4
+    },
+    {
+      "name": "next",
+      "goal": "Skip ahead to the following song.",
+      "id": 3
+    },
+    {
+      "name": "play",
+      "goal": "Start the music.",
+      "id": 2
+    }
+  ]
+}

@@ -12,7 +12,29 @@ enum Engine: String, CaseIterable {
     case qwen = "Qwen · MLX"
     case ollama = "Ollama"
     case openAI = "OpenAI"
-    var vision: Bool { self == .ollama || self == .openAI }
+    case anthropic = "Anthropic Claude"
+    case gemini = "Google Gemini"
+
+    var vision: Bool { self == .ollama || cloud }
+    var cloud: Bool { keyVariable != nil }
+    var keyVariable: String? {
+        switch self {
+        case .openAI: return "OPENAI_API_KEY"
+        case .anthropic: return "ANTHROPIC_API_KEY"
+        case .gemini: return "GEMINI_API_KEY"
+        case .device, .qwen, .ollama: return nil
+        }
+    }
+
+    var modelSetting: (key: String, initial: String)? {
+        switch self {
+        case .ollama: return ("ollama", "qwen3-vl:4b")
+        case .openAI: return ("openai", "gpt-5.4-mini")
+        case .anthropic: return ("anthropicModel", "claude-haiku-5-5")
+        case .gemini: return ("geminiModel", "gemini-3.5-flash-lite")
+        case .device, .qwen: return nil
+        }
+    }
 }
 enum Mode: String, CaseIterable {
     case guide = "Guide"
@@ -116,6 +138,7 @@ struct Target: Equatable {
     let id: Int
     let label: String
     let bounds: CGRect
+    var role: ControlRole? = nil
     var center: CGPoint { CGPoint(x: bounds.midX, y: bounds.midY) }
     func contains(_ point: CGPoint) -> Bool { bounds.insetBy(dx: -3, dy: -3).contains(point) }
 }
@@ -129,6 +152,7 @@ struct Scene {
     var serial: UInt64 = 0
     var previous: Data?
     var cursor: CGPoint?
+    var allowsRoleLookup = false
 
     func resolve(id: Int, x: Int, y: Int, required: Bool) throws -> Target? {
         guard id >= 0 else { throw DiveError("Invalid screen label.") }

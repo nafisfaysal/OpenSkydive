@@ -15,16 +15,25 @@ from mlx_lm.sample_utils import make_sampler
 
 REVISION = "50d427756c6b1b2fe0c0a10f67fbda1fc8e82c1b"
 FORMAT = """
-Use the English action names exactly. Return ONE JSON object only. No markdown.
-For example, to activate Save with visible label ID 17 return {"action":"click","target":17,"text":""}
-When the change is already made, return {"action":"done","target":0,"text":"The requested change is visible."}
-The object must have exactly the keys action (string), target (integer), text (string).
-When using click, doubleClick, rightClick, move, point, box or circle, target MUST be a visible label ID (the number BEFORE @). Never invent coordinates or IDs.
-For other actions target is 0. For open, text is the exact Mac application name.
-For type, text is the literal content. For key, use a chord like command+f or tab.
-For scroll, text is up, down, left or right. Use wait to let the app update.
-For note, ask and done, put your answer in text. Use done with a brief description of the result if the requested state is already visible. For a question about the screen, answer with done or point. For a requested action, actually take a step toward it. If an action already appears in the latest history, check the current screen before repeating it.
+Respond with just one JSON object. Its only key is the next action.
+Use the screen's numbered labels. The number after # is the ID. Do not output coordinates.
+- To select, operate, or focus a control, click its label. Example: {"click":17}
+- To change a setting, first click the control for that property, then inspect the new options on the next turn. Static text shows state.
+- In GUIDE ONLY mode, use annotations or explanations instead of input actions.
+- For explicit visual guidance only ("show me"), use {"point":17}. Selection and focus require a click.
+- doubleClick, rightClick, move, circle and box also take a numeric ID.
+- open takes an application name. type takes literal text. key takes a chord such as command+f.
+- scroll takes up, down, left or right. wait and clear take an empty string.
+- If the goal is satisfied, use {"done":"The change is visible."}. Never repeat a completed action.
+- For explanations use note. If uncertain, ask a short question with ask.
 """
+
+
+def one_action(pairs):
+    # Reject extra or duplicate keys before conversion to a dictionary.
+    if len(pairs) != 1:
+        raise ValueError("expected one action")
+    return dict(pairs)
 
 
 # Only the exact built-in Request.system strings with no preferences are eligible.
@@ -92,9 +101,9 @@ def plan(model, tokenizer, payload, prefix=None):
     if text is None:
         text = generate(model, tokenizer, prompt=prompt, max_tokens=440,
                         sampler=make_sampler(temp=0.0), verbose=False)
-    value = json.loads(text)
-    if set(value) != {"action", "target", "text"} or type(value["target"]) is not int:
-        raise ValueError("invalid step")
+    value = json.loads(text, object_pairs_hook=one_action)
+    if not isinstance(value, dict):
+        raise ValueError("expected an action")
     return value
 
 

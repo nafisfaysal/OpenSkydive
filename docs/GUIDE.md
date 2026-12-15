@@ -105,7 +105,23 @@ Reopen the app and choose **Practice → Try on note**. Qwen plans the action an
 
 ## Vision providers
 
-Both vision providers receive the instruction, a full image of the selected display, visible labels and recent task context on each planning step. Hide private content first.
+Choose **Settings → Model → Planner**. Direct commands such as `Circle Color` work without a paid account. For local planning, choose Apple Intelligence, Qwen or a local Ollama model.
 
-- **Ollama** connects to `127.0.0.1:11434`. Start [Ollama](https://ollama.com/) and install a local vision model that supports structured responses, for example `ollama pull qwen3-vl:4b`. Enter that model name in Settings. Check how your server handles requests.
-- **OpenAI** requires an API key in Settings or `OPENAI_API_KEY` in the app’s environment. Enable sharing for the session. API charges apply. See [data handling](../SECURITY.md#data-flow) before enabling it.
+**Ollama** connects to `127.0.0.1:11434`. Start [Ollama](https://ollama.com/) and install a local vision model that supports structured responses, for example `ollama pull qwen3-vl:4b`. Enter that model name in Settings. Check how your server handles requests.
+
+### Cloud setup
+
+| Planner | Default model ID | Environment variable |
+| --- | --- | --- |
+| [OpenAI](https://platform.openai.com/api-keys) | `gpt-5.4-mini` | `OPENAI_API_KEY` |
+| [Anthropic Claude](https://platform.claude.com/) | `claude-haiku-5-5` | `ANTHROPIC_API_KEY` |
+| [Google Gemini](https://aistudio.google.com/apikey) | `gemini-3.5-flash-lite` | `GEMINI_API_KEY` |
+
+1. Switch to **Practice** before setting up sharing. Select the provider in **Settings → Model** and check that your account has access to the displayed model. You can substitute a model ID from that provider if it accepts images and structured JSON. Enter a bare model ID, without a URL or `models/` prefix.
+2. Enter the matching API key in the secure field or set its environment variable before launching the app. Each provider has its own key. Model IDs are saved on this Mac. Keys stay in memory until you forget them or quit. **Forget key** clears the current in-app copy. A key set in the environment can load again at the next launch.
+3. Review [what gets shared](../SECURITY.md#data-flow). Turn on **Share with … for this session**. Switching between Practice and your desktop, changing providers, editing the key or model, hiding the panel or clearing the session turns sharing off.
+4. In the Practice note, ask `What color is this note?` to exercise the planner. That sends the sample note and your request to the selected service and may incur a charge. To test offline instead, turn off sharing and try `Circle Color`.
+
+Each cloud planning request can include an image of the **entire selected display** on your Mac, even in Guide mode. It also includes screen labels, the current request, custom instructions and recent context. Hide private windows and notifications before allowing access. Spoken requests are transcribed on device. The cloud planner receives confirmed text. The microphone audio stays on your Mac.
+
+The [automated tests](TESTING.md#model-providers) use simulated responses for the three cloud APIs and Ollama. Model availability, pricing and live results depend on the provider.

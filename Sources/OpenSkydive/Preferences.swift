@@ -153,7 +153,7 @@ struct Preferences: View {
                 }.pickerStyle(.menu).labelsHidden().frame(width: 220, alignment: .trailing)
             }
             Divider()
-            provider
+            provider.id(s.engine)
         }
         group {
             row(
@@ -208,26 +208,26 @@ struct Preferences: View {
                 caption("Qwen is missing. On Apple silicon, run scripts/setup-qwen.command from the source folder.")
             }
         case .ollama:
-            TextField("Local vision model", text: $s.ollama)
+            TextField("Local vision model", text: $s.modelName)
             caption(
                 "Sends a screenshot, labels, your request and recent steps to Ollama at 127.0.0.1:11434. Choose an installed local model and check your server’s privacy settings."
             )
             Text("ollama pull qwen3-vl:4b").font(Theme.shortcut).textSelection(.enabled).foregroundStyle(Theme.accent)
-        case .openAI:
-            TextField("Model", text: $s.openAI)
+        case .openAI, .anthropic, .gemini:
+            TextField("Vision model ID", text: $s.modelName)
+                .accessibilityLabel("\(s.engine.rawValue) model ID")
             HStack {
-                SecureField("API key held in memory", text: $s.apiKey)
+                SecureField("\(s.engine.rawValue) API key", text: $s.apiKey)
+                    .help("Held in memory until you forget it or quit. You can also set \(s.engine.keyVariable ?? "").")
                 if !s.apiKey.isEmpty {
-                    Button("Forget key") {
-                        s.apiKey = ""
-                        s.cloudOK = false
-                    }.buttonStyle(Pill())
+                    Button("Forget key") { s.apiKey = "" }.buttonStyle(Pill())
                 }
             }
             caption(
-                "Each step sends the entire selected display, visible labels, your request, preferences and recent steps to the OpenAI API. API charges and provider data policies apply. Hide private content first."
+                "Each planning request sends the selected display, labels, task, instructions and recent steps to \(s.engine.rawValue). Hide private content first. API charges may apply."
             )
-            Toggle("Allow sharing for this session", isOn: $s.cloudOK)
+            Toggle("Share with \(s.engine.rawValue) for this session", isOn: $s.cloudOK)
+                .disabled(s.apiKey.trimmed.isEmpty || s.modelName.trimmed.isEmpty)
                 .controlSize(.small).frame(maxWidth: .infinity, alignment: .leading)
         }
     }

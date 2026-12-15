@@ -105,7 +105,7 @@ final class RealtimeTests: XCTestCase {
     @MainActor func testNoNetworkOrDirectCommandDraftAndNoLateResultOnCancel() async throws {
         let board = PracticeBoard()
         let scene = try await board.observe(labels: true, image: false)
-        for engine in [Engine.ollama, .openAI] {
+        for engine in Engine.allCases where engine.vision {
             let external = Request(goal: goal, history: [], scene: scene, options: Options(engine: engine))
             XCTAssertNil(LocalDraft(external, source: board, planner: DraftPlanner()))
         }

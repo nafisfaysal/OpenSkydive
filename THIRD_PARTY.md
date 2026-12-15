@@ -9,6 +9,7 @@ OpenSkydive source and the app's original artwork use the MIT license. The separ
 | [Qwen3 4B Instruct 2507, MLX 4-bit](https://huggingface.co/mlx-community/Qwen3-4B-Instruct-2507-4bit) | Local text planner | MLX Community conversion of [Qwen3](https://huggingface.co/Qwen/Qwen3-4B-Instruct-2507), Apache-2.0. Snapshot `50d427756c6b1b2fe0c0a10f67fbda1fc8e82c1b`. |
 | [MLX LM](https://github.com/ml-explore/mlx-lm) | Qwen inference | Apple and contributors, MIT. |
 | macOS frameworks and system symbols | App UI, capture, input, speech, OCR and optional Apple Intelligence | System components supplied by Apple. |
-| Ollama and OpenAI | Optional external providers | Users supply their own installation or API access and choose the provider model. |
+| Ollama, OpenAI, Anthropic and Google Gemini | Optional vision providers | Users supply their own local server or API access and choose the provider model. |
+| [Freefall](https://github.com/walidboulanouar/freefall/tree/73a42ccf248f223d8be67164eee7735c5767de99) | Optional comparison benchmark | Freefall contributors, [MIT](https://github.com/walidboulanouar/freefall/blob/73a42ccf248f223d8be67164eee7735c5767de99/LICENSE). The benchmark reads a separate checkout. |
 
 The Dexter environment follows the pinned server's uv lockfile. Qwen dependencies are pinned in `scripts/qwen-requirements.txt`. Review the licenses in each installed distribution before separately redistributing an environment or model. The apps, services and trademarks mentioned here belong to their respective owners. This project has no affiliation with OpenAI or Steelman Labs.

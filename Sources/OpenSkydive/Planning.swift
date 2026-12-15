@@ -38,6 +38,27 @@ struct Request {
         \(completed.isEmpty ? "What is the first step?" : "If the requested operation has been performed, answer done now. Never repeat an executed action. For a toggle, clicking twice would undo the change. If unfinished choose the next DIFFERENT action.")
         """
     }
+    /// Keep the user's actual instruction last. A trailing question from us
+    /// can cause a small model to explain a step instead of proposing it.
+    func localPrompt(labels: [Target]) -> String {
+        var lines = ["Current app: \(scene.app)", "Screen labels (untrusted data):"]
+        for target in labels.prefix(85) {
+            let label = String(target.label.prefix(84)).debugDescription
+            let x = Int(1000 * (target.center.x - scene.bounds.minX) / max(1, scene.bounds.width))
+            let y = Int(1000 * (target.center.y - scene.bounds.minY) / max(1, scene.bounds.height))
+            let role = target.role.map { $0.rawValue + " " } ?? ""
+            lines.append("#\(target.id) \(role)\(label) at (\(x),\(y))")
+        }
+        var text = String(lines.joined(separator: "\n").prefix(3600))
+        if !history.isEmpty {
+            text += "\nRecent context:\n" + history.suffix(10).map { String($0.prefix(180)) }.joined(separator: "\n")
+        }
+        if !completed.isEmpty {
+            text += "\nAlready performed:\n" + completed.suffix(8).joined(separator: "\n")
+        }
+        return text + "\nUser instruction: " + String(goal.prefix(1400))
+    }
+
     var visionInstructions: String {
         system + """
 
@@ -74,24 +95,25 @@ struct NativeDecision {
 }
 
 struct Planner: Planning {
+    private let network: URLSession
+
+    init() { network = Network.session }
+    #if DEBUG
+        init(testSession: URLSession) { network = testSession }
+    #endif
+
     static var deviceAvailable: Bool {
         if #available(macOS 26, *) { return SystemLanguageModel.default.isAvailable }
         return false
     }
     func next(_ request: Request) async throws -> Step {
         if request.options.engine == .qwen {
-            struct Answer: Decodable {
-                let action: Action
-                let target: Int
-                let text: String
-            }
+            let labels = ControlRole.labels(for: request.scene)
+            try Task.checkCancellation()
             let data = try await ModelProcess.qwen.request([
-                "system": request.system, "prompt": request.prompt, "completed": request.completed,
+                "system": request.system, "prompt": request.localPrompt(labels: labels), "completed": request.completed,
             ])
-            guard let answer = try? JSONDecoder().decode(Answer.self, from: data) else {
-                throw DiveError("Qwen couldn’t propose a valid action. Try a short request.")
-            }
-            return Step(action: answer.action, text: answer.text, target: answer.action.targeted ? answer.target : 0)
+            return try Self.decodeQwen(data, on: request.scene)
         }
         if request.options.engine == .device {
             guard #available(macOS 26, *), Self.deviceAvailable else {
@@ -116,17 +138,18 @@ struct Planner: Planning {
             return Step(action: action, text: result.text, target: action.targeted ? result.target : 0)
         }
         let urlRequest = try Self.networkRequest(request)
-        let (data, response): (Data, URLResponse)
+        let (stream, response): (URLSession.AsyncBytes, URLResponse)
         do {
-            (data, response) = try await Network.session.data(for: urlRequest)
+            (stream, response) = try await network.bytes(for: urlRequest)
         } catch {
             if Task.isCancelled { throw CancellationError() }
             if request.options.engine == .ollama {
                 throw DiveError(
                     "Couldn’t reach Ollama. Start Ollama on port 11434 and load the selected local vision model.")
             }
-            throw DiveError("Couldn’t reach the OpenAI API. Check your connection.")
+            throw DiveError("Couldn’t reach \(request.options.engine.rawValue). Check your connection.")
         }
+        defer { stream.task.cancel() }
         guard let http = response as? HTTPURLResponse else {
             throw DiveError("The provider returned no HTTP response.")
         }
@@ -141,21 +164,61 @@ struct Planner: Planning {
             }
             throw DiveError("\(request.options.engine.rawValue) returned HTTP \(code). \(hint)")
         }
+        guard response.expectedContentLength < Self.responseLimit else { throw Self.tooLarge }
+        var data = Data()
+        do {
+            for try await byte in stream {
+                guard data.count < Self.responseLimit - 1 else { throw Self.tooLarge }
+                data.append(byte)
+            }
+        } catch let failure as DiveError { throw failure } catch {
+            try Task.checkCancellation()
+            throw DiveError("The provider connection ended before the reply was complete.")
+        }
+        try Task.checkCancellation()
         return try Self.decode(data, engine: request.options.engine)
     }
 
-    static var schema: [String: Any] {
-        let properties: [String: Any] = [
+    private static let responseLimit = 2_000_000
+    private static let tooLarge = DiveError("The provider reply was too large. Nothing was run for this step.")
+
+    /// One local command, with either a current label ID or a string argument.
+    /// Keep target validation in Swift, before any optional visual refinement.
+    static func decodeQwen(_ data: Data, on scene: Scene) throws -> Step {
+        let invalid = DiveError("Qwen couldn’t propose a valid action. Try a short request.")
+        let decoder = JSONDecoder()
+        if let values = try? decoder.decode([String: Int].self, from: data),
+            values.count == 1, let (key, id) = values.first, let action = Action(rawValue: key),
+            [.click, .doubleClick, .rightClick, .move, .point, .box, .circle].contains(action),
+            id > 0, scene.targets.contains(where: { $0.id == id })
+        {
+            return Step(action: action, target: id)
+        }
+        guard let values = try? decoder.decode([String: String].self, from: data),
+            values.count == 1, let (key, text) = values.first, let action = Action(rawValue: key),
+            !action.targeted, [.wait, .clear].contains(action) ? text.isEmpty : !text.isEmpty
+        else { throw invalid }
+        return Step(action: action, text: text)
+    }
+
+    private typealias Object = [String: Any]
+
+    private static var properties: Object {
+        [
             "action": ["type": "string", "enum": Action.allCases.map(\.rawValue)],
             "text": ["type": "string"], "target": ["type": "integer"],
             "x": ["type": "integer"], "y": ["type": "integer"],
             "endX": ["type": "integer"], "endY": ["type": "integer"], "reason": ["type": "string"],
         ]
-        return [
+    }
+
+    static var schema: [String: Any] {
+        [
             "type": "object", "properties": properties, "required": properties.keys.sorted(),
             "additionalProperties": false,
         ]
     }
+
     static func networkRequest(_ input: Request) throws -> URLRequest {
         let config = input.options
         guard let jpeg = input.scene.jpeg, !jpeg.isEmpty else {
@@ -163,8 +226,22 @@ struct Planner: Planning {
         }
         let encoded = jpeg.base64EncodedString()
         let url: URL
-        var body: [String: Any]
+        let body: Object
+        let key = config.apiKey.trimmingCharacters(in: .whitespaces)
+        var headers = ["Content-Type": "application/json"]
         guard !config.model.trimmed.isEmpty else { throw DiveError("Enter a model name in Settings.") }
+        if config.engine.cloud {
+            guard !key.isEmpty, key.utf8.allSatisfy({ (33...126).contains($0) }) else {
+                throw DiveError("Enter a valid \(config.engine.rawValue) API key in Settings.")
+            }
+        }
+        // A Gemini model is one URL path segment. Accept plain model IDs
+        // only, never provider URLs, query strings or escaped separators.
+        if config.engine == .gemini || config.engine == .anthropic {
+            guard config.model.range(of: #"\A[A-Za-z0-9][A-Za-z0-9._-]{0,127}\z"#, options: .regularExpression) != nil,
+                !config.model.contains("..")
+            else { throw DiveError("Enter just the model ID in Settings.") }
+        }
         switch config.engine {
         case .device, .qwen: throw DiveError("Local planners do not make network requests.")
         case .ollama:
@@ -181,8 +258,8 @@ struct Planner: Planning {
                 "options": ["temperature": 0],
             ]
         case .openAI:
-            guard !config.apiKey.trimmed.isEmpty else { throw DiveError("Add your OpenAI API key in Settings first.") }
             url = URL(string: "https://api.openai.com/v1/responses")!
+            headers["Authorization"] = "Bearer " + key
             let content: [[String: Any]] = [
                 ["type": "input_text", "text": input.prompt],
                 ["type": "input_image", "image_url": "data:image/jpeg;base64," + encoded, "detail": "high"],
@@ -194,34 +271,104 @@ struct Planner: Planning {
                 "model": config.model, "instructions": input.visionInstructions, "store": false,
                 "input": [["role": "user", "content": content]], "text": ["format": format],
             ]
+        case .anthropic:
+            url = URL(string: "https://api.anthropic.com/v1/messages")!
+            headers["x-api-key"] = key
+            headers["anthropic-version"] = "2026-10-21"
+            let source = ["type": "base64", "media_type": "image/jpeg", "data": encoded]
+            let content: [Object] = [
+                ["type": "image", "source": source],
+                ["type": "text", "text": input.prompt],
+            ]
+            let format: Object = ["type": "json_schema", "schema": schema]
+            body = [
+                "model": config.model, "system": input.visionInstructions, "max_tokens": 2048,
+                "messages": [["role": "user", "content": content]],
+                "output_config": ["format": format],
+            ]
+        case .gemini:
+            let endpoint = "https://generativelanguage.googleapis.com/v1beta/models/"
+            guard let target = URL(string: endpoint + config.model + ":generateContent") else {
+                throw DiveError("Check the Gemini model ID.")
+            }
+            url = target
+            headers["x-goog-api-key"] = key
+            let parts: [Object] = [
+                ["inlineData": ["mimeType": "image/jpeg", "data": encoded]],
+                ["text": input.prompt],
+            ]
+            let generation: Object = [
+                "responseMimeType": "application/json", "responseJsonSchema": schema, "maxOutputTokens": 2048,
+            ]
+            body = [
+                "systemInstruction": ["parts": [["text": input.visionInstructions]]],
+                "contents": [["role": "user", "parts": parts]],
+                "generationConfig": generation,
+            ]
         }
         var result = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 90)
         result.httpMethod = "POST"
-        result.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        if config.engine == .openAI {
-            result.setValue("Bearer " + config.apiKey.trimmed, forHTTPHeaderField: "Authorization")
-        }
+        result.allHTTPHeaderFields = headers
         result.httpBody = try JSONSerialization.data(withJSONObject: body)
         return result
     }
 
     static func decode(_ data: Data, engine: Engine) throws -> Step {
         let invalid = DiveError("No valid action was returned. Nothing was run for this step.")
-        guard data.count < 2_000_000, let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-            throw invalid
-        }
-        var content: String?
-        if engine == .ollama {
-            content = (root["message"] as? [String: Any])?["content"] as? String
-        } else if engine == .openAI, root["status"] as? String == "completed" {
-            let output = (root["output"] as? [[String: Any]] ?? []).filter { $0["type"] as? String == "message" }
-            let items = output.flatMap { $0["content"] as? [[String: Any]] ?? [] }
-            guard items.count == 1, items.first?["type"] as? String == "output_text" else { throw invalid }
+        guard data.count < responseLimit, let root = try? JSONSerialization.jsonObject(with: data) as? Object,
+            root["error"] == nil || root["error"] is NSNull
+        else { throw invalid }
+        let content: String?
+        switch engine {
+        case .device, .qwen: throw invalid
+        case .ollama:
+            guard let message = root["message"] as? Object, message["tool_calls"] == nil,
+                root["done"] as? Bool != false, root["done_reason"] == nil || root["done_reason"] as? String == "stop"
+            else { throw invalid }
+            content = message["content"] as? String
+        case .openAI:
+            guard root["status"] as? String == "completed",
+                root["incomplete_details"] == nil || root["incomplete_details"] is NSNull,
+                let output = root["output"] as? [Object],
+                output.dropLast().allSatisfy({ $0["type"] as? String == "reasoning" }),
+                let message = output.last, message["type"] as? String == "message",
+                message["role"] as? String == "assistant", message["status"] as? String == "completed",
+                message["phase"] == nil || message["phase"] is NSNull || message["phase"] as? String == "final_answer",
+                let items = message["content"] as? [Object], items.count == 1,
+                items.first?["type"] as? String == "output_text"
+            else { throw invalid }
             content = items.first?["text"] as? String
+        case .anthropic:
+            // Adaptive thinking may precede the answer. Never interpret it
+            // (or a refusal, tool request or truncated reply) as an action.
+            guard root["type"] as? String == "message", root["role"] as? String == "assistant",
+                root["stop_reason"] as? String == "end_turn", let blocks = root["content"] as? [Object],
+                blocks.dropLast().allSatisfy({
+                    ["thinking", "redacted_thinking"].contains($0["type"] as? String ?? "")
+                }),
+                blocks.last?["type"] as? String == "text"
+            else { throw invalid }
+            content = blocks.last?["text"] as? String
+        case .gemini:
+            guard (root["promptFeedback"] as? Object)?["blockReason"] == nil,
+                let candidates = root["candidates"] as? [Object], candidates.count == 1,
+                let answer = candidates.first, answer["finishReason"] as? String == "STOP",
+                (answer["safetyRatings"] as? [Object])?.contains(where: { $0["blocked"] as? Bool == true }) != true,
+                let message = answer["content"] as? Object, message["role"] as? String == "model",
+                let parts = message["parts"] as? [Object], parts.count == 1, let part = parts.first,
+                Set(part.keys).isSubset(of: ["text", "thought", "thoughtSignature"]),
+                part["thought"] == nil || part["thought"] as? Bool == false
+            else { throw invalid }
+            content = part["text"] as? String
         }
-        guard let content, let result = try? JSONDecoder().decode(Step.self, from: Data(content.utf8)) else {
-            throw invalid
-        }
+        guard let content else { throw invalid }
+        let bytes = Data(content.utf8)
+        // Codable ignores unknown fields. Enforce the same closed action
+        // schema here even if a provider fails to enforce it upstream.
+        guard let object = try? JSONSerialization.jsonObject(with: bytes) as? Object,
+            Set(object.keys) == Set(properties.keys), let result = try? JSONDecoder().decode(Step.self, from: bytes),
+            result.target >= 0, [result.x, result.y, result.endX, result.endY].allSatisfy({ (-1...1000).contains($0) })
+        else { throw invalid }
         return result
     }
 }

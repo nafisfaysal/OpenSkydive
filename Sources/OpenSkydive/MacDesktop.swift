@@ -79,6 +79,7 @@ final class MacDesktop: Desktop {
             original = observation.original
             capturedPID = scene.pid
             scene.targets = observation.targets
+            scene.allowsRoleLookup = true
             scene.jpeg = observation.jpeg
             scene.previous = observation.previous
             scene.cursor = CGEvent(source: nil)?.location

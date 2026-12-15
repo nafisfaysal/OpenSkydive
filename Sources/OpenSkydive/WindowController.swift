@@ -476,8 +476,11 @@ final class WindowController: NSObject, NSApplicationDelegate {
             try await capture("general")
             session.tab = .engine
             try await capture("model")
-            session.engine = .openAI
-            try await capture("cloud")
+            for provider in Engine.allCases where provider.cloud {
+                session.engine = provider
+                guard !session.cloudOK, session.apiKey.isEmpty else { throw DiveError("Unexpected cloud settings.") }
+                try await capture(provider == .openAI ? "cloud" : (provider == .anthropic ? "anthropic" : "gemini"))
+            }
             session.engine = .device
             session.drawer = .none
             session.busy = true

@@ -68,7 +68,6 @@ final class Session: ObservableObject {
         didSet {
             if engine != oldValue {
                 resetConversation()
-                cloudOK = false
                 if oldValue == .qwen { ModelProcess.qwen.shutdown() }
             }
         }
@@ -79,13 +78,48 @@ final class Session: ObservableObject {
     @Published var useDexter = false {
         didSet { if !useDexter { Dexter.shared.shutdown() } }
     }
-    @Published var cloudOK = false
-    @Published var apiKey = ProcessInfo.processInfo.environment["OPENAI_API_KEY"] ?? ""
-    @Published var ollama = UserDefaults.standard.string(forKey: "ollama") ?? "qwen3-vl:4b" {
-        didSet { UserDefaults.standard.set(ollama, forKey: "ollama") }
+    @Published var cloudOK = false {
+        didSet {
+            // A running agent has its own copy of the credentials.
+            if oldValue && !cloudOK && busy { cancelWork() }
+        }
     }
-    @Published var openAI = UserDefaults.standard.string(forKey: "openai") ?? "gpt-5.4-mini" {
-        didSet { UserDefaults.standard.set(openAI, forKey: "openai") }
+    // Keep credentials separate from saved model names. Forgetting a key
+    // must not reload it from the environment when changing providers.
+    @Published private var credentials: [Engine: String] = {
+        guard !CommandLine.arguments.contains("--practice-test") else { return [:] }
+        let env = ProcessInfo.processInfo.environment
+        var keys = [Engine: String]()
+        for engine in Engine.allCases {
+            if let variable = engine.keyVariable { keys[engine] = env[variable] }
+        }
+        return keys
+    }()
+    @Published private var models: [Engine: String] = {
+        var settings = [Engine: String]()
+        for engine in Engine.allCases {
+            if let choice = engine.modelSetting {
+                settings[engine] = UserDefaults.standard.string(forKey: choice.key) ?? choice.initial
+            }
+        }
+        return settings
+    }()
+    var apiKey: String {
+        get { credentials[engine] ?? "" }
+        set {
+            guard engine.cloud, newValue != apiKey else { return }
+            cloudOK = false
+            credentials[engine] = newValue
+        }
+    }
+    var modelName: String {
+        get { models[engine] ?? "" }
+        set {
+            guard let choice = engine.modelSetting, newValue != modelName else { return }
+            cloudOK = false
+            models[engine] = newValue
+            UserDefaults.standard.set(newValue, forKey: choice.key)
+        }
     }
     @Published var instructions = UserDefaults.standard.string(forKey: "instructions") ?? "" {
         didSet { UserDefaults.standard.set(instructions, forKey: "instructions") }
@@ -238,10 +272,10 @@ final class Session: ObservableObject {
         live?.update(transcript, history: context, options: local, allowPlan: engine != .qwen || voiceEnd != nil)
     }
 
-    private var options: Options {
+    var options: Options {
         Options(
-            engine: engine, model: engine == .openAI ? openAI : ollama,
-            apiKey: engine == .openAI ? apiKey : "", mode: mode, pace: pace, instructions: instructions,
+            engine: engine, model: modelName.trimmed,
+            apiKey: engine.cloud && cloudOK ? apiKey.trimmed : "", mode: mode, pace: pace, instructions: instructions,
             limit: limit, dexter: useDexter, preferExactLabels: preferExactLabels)
     }
 
@@ -463,12 +497,14 @@ final class Session: ObservableObject {
             return
         }
         cancelWork()
-        if engine == .openAI && Command.parse(text) == nil && (!cloudOK || apiKey.trimmed.isEmpty) {
+        if engine.cloud && Command.parse(text) == nil
+            && (!cloudOK || apiKey.trimmed.isEmpty || modelName.trimmed.isEmpty)
+        {
             mute()
             tab = .engine
             drawer = .settings
             prompt = text
-            say("Add your API key and enable sharing for this session.", failure: true)
+            say("Check your \(engine.rawValue) model and API key, then enable sharing for this session.", failure: true)
             return
         }
         if !resuming {

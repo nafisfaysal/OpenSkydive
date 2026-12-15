@@ -16,9 +16,9 @@ final class PracticeBoard: ObservableObject, Desktop {
 
     static let size = CGSize(width: 464, height: 134)
     static let targets = [
-        Target(id: 1, label: "Title", bounds: CGRect(x: 18, y: 19, width: 290, height: 52)),
-        Target(id: 2, label: "Star", bounds: CGRect(x: 354, y: 16, width: 92, height: 34)),
-        Target(id: 3, label: "Color", bounds: CGRect(x: 354, y: 59, width: 92, height: 34)),
+        Target(id: 1, label: "Title", bounds: CGRect(x: 18, y: 19, width: 290, height: 52), role: .field),
+        Target(id: 2, label: "Star", bounds: CGRect(x: 354, y: 16, width: 92, height: 34), role: .button),
+        Target(id: 3, label: "Color", bounds: CGRect(x: 354, y: 59, width: 92, height: 34), role: .button),
     ]
     func reset() {
         revision += 1
@@ -45,10 +45,13 @@ final class PracticeBoard: ObservableObject, Desktop {
         scene.targets += [
             Target(
                 id: 4, label: "\(title)\(selected ? " (selected)" : "")",
-                bounds: CGRect(x: 18, y: 42, width: 270, height: 30)),
+                bounds: CGRect(x: 18, y: 42, width: 270, height: 30), role: .text),
             Target(
-                id: 5, label: starred ? "Starred" : "Unstarred", bounds: CGRect(x: 18, y: 95, width: 105, height: 23)),
-            Target(id: 6, label: blue ? "Blue" : "Peach", bounds: CGRect(x: 145, y: 95, width: 80, height: 23)),
+                id: 5, label: starred ? "Starred" : "Unstarred", bounds: CGRect(x: 18, y: 95, width: 105, height: 23),
+                role: .text),
+            Target(
+                id: 6, label: blue ? "Blue" : "Peach", bounds: CGRect(x: 145, y: 95, width: 80, height: 23), role: .text
+            ),
         ]
         if image {
             // Match the screen feed, which excludes our own annotations.

@@ -3,25 +3,28 @@
 </p>
 <h1 align="center">OpenSkydive</h1>
 <p align="center">
-  <strong>An open-source alternative to OpenAI Skydive</strong>
+  <strong>Talk to your Mac. Stay in control of every click.</strong><br>
+  An open-source alternative to <a href="https://openai.com/index/meet-skydive/">OpenAI Skydive</a> for macOS.
 </p>
+
 <p align="center">
   <a href="#quick-start">Quick start</a> ·
+  <a href="#choose-your-models">Models</a> ·
   <a href="#screenshots">Screenshots</a> ·
-  <a href="#performance">Performance</a> ·
-  <a href="docs/GUIDE.md">User guide</a> ·
-  <a href="docs/ARCHITECTURE.md">Architecture</a> ·
-  <a href="SECURITY.md">Privacy</a> ·
-  <a href="CONTRIBUTING.md">Contributing</a>
+  <a href="#performance">Benchmarks</a> ·
+  <a href="docs/GUIDE.md">Guide</a> ·
+  <a href="SECURITY.md">Privacy</a>
 </p>
 
-OpenSkydive is a **computer-use agent for macOS**. Tell it what you want to do by voice or text. With your permission, it reads your screen and uses the mouse and keyboard across your apps.
+OpenSkydive is a voice and screen agent for macOS. Say **“Circle Star”** to find the button. Say **“Click Star”** to use it. On your desktop, OpenSkydive previews the click and waits for your approval.
+
+**Run locally without an API key or subscription.** Use Apple Intelligence, Qwen or a local Ollama model. You can also bring your own OpenAI, Anthropic Claude or Google Gemini API key.
 
 <p align="center">
-  <img src="docs/previews/listening.png" width="640" alt="OpenSkydive transcribing “Show me where to star this note” with the microphone and screen active">
+  <img src="docs/previews/practice.gif" width="510" alt="OpenSkydive circles Star, stars the sample note, changes its color and marks the Color button.">
+  <br>
+  <sub>Practice mode · Scripted text commands in the real app, played back at an edited pace. No desktop access.</sub>
 </p>
-
-Ask *“Where do I star this note?”* and OpenSkydive can circle the button. Say *“Mark this note as a favorite”* and it can click for you. Both examples use a [planner](#choose-your-models). You can interrupt by speaking again or take over with your mouse.
 
 ## Choose how much to delegate
 
@@ -47,6 +50,23 @@ open dist/OpenSkydive.app
 1. Choose **Practice** and press play. OpenSkydive renames and stars a sample note without a model download or desktop permissions.
 2. Choose **Use Mac**. In **Settings → Access**, enable Screen Recording to find controls and Accessibility to send input. Voice also needs Microphone and Speech Recognition.
 3. Try **Guide** in an app with a visible File menu. Say or type `Circle File`. Press **Control + Option + Space** to hide or reopen OpenSkydive.
+
+## Choose your models
+
+**Start with a direct command.** OpenSkydive transcribes speech on your Mac and reads visible text with Apple Vision. With [Prefer exact labels](docs/GUIDE.md#exact-labels) on, a request like *“Could you click the Star button?”* can go straight to a unique match. For broader goals, choose a planner in **Settings → Model**.
+
+| Planner | What it sees | Setup |
+| --- | --- | --- |
+| Apple Intelligence | Text and screen labels | Supported Mac with Apple Intelligence enabled on macOS 26+ |
+| Qwen3 4B | Text, screen labels and available control roles | [Install locally with MLX](docs/GUIDE.md#local-models) on Apple silicon |
+| Ollama | Image, text and labels | [Run a compatible vision model](docs/GUIDE.md#vision-providers) on this Mac |
+| OpenAI | Image, text and labels | [Responses API](docs/GUIDE.md#cloud-setup) |
+| Anthropic Claude | Image, text and labels | [Messages API](docs/GUIDE.md#cloud-setup) |
+| Google Gemini | Image, text and labels | [Gemini API](docs/GUIDE.md#cloud-setup) |
+
+[Dexter-1](https://huggingface.co/SteelmanLabs/Dexter-1-0.8B) is an optional local model for locating controls visually. You can use it alongside a planner.
+
+**Cloud sharing is off by default.** Each cloud planning request can send the entire selected display, instructions and recent context to that provider. API charges may apply. Changing providers, models or keys clears consent. [Check what leaves your Mac](SECURITY.md#data-flow).
 
 ## Screenshots
 
@@ -89,6 +109,10 @@ Try `Circle Color` or `Draw an arrow from Title to Star` in **Practice**. The la
 
 ## Try a voice command
 
+<p align="center">
+  <img src="docs/previews/listening.png" width="550" alt="OpenSkydive transcribing a request with the microphone and screen active">
+</p>
+
 In **Practice**, focus the panel, hold **Control + Option + V**, wait for the mic indicator and say *“Click Star.”* Release the keys to finish. For continuous listening, press **Command + D**. Speaking again can interrupt a running task.
 
 In a shared room, turn on **Settings → Live → Require “Canopy”** and say *“Canopy, click Star.”* The English [speech filter](docs/GUIDE.md#listening-and-interruptions) can still mistake conversation for commands. Anyone can say the name. You can always say *“stop”* without it.
@@ -97,21 +121,28 @@ In a shared room, turn on **Settings → Live → Require “Canopy”** and say
 
 Stop listening and open **Activity** to see how long recognition, planning and approval took.
 
-## Choose your models
-
-OpenSkydive can run locally without a ChatGPT account or API key. On Apple silicon, [set up Qwen3 and Dexter-1](docs/GUIDE.md#local-models) to try the full workflow. Qwen3 plans the next step. [Dexter-1](https://huggingface.co/SteelmanLabs/Dexter-1-0.8B) finds the control on screen.
-
-**Settings → Model** also offers Apple Intelligence, Ollama and the OpenAI API. If you opt into the OpenAI API, each planning request includes an image of the entire selected display and task context. [See how data is handled](SECURITY.md#data-flow).
-
-**[Prefer exact labels](docs/GUIDE.md#exact-labels)** is on by default. Try *“Could you click the Star button?”* in Practice. With one matching label, OpenSkydive skips both model calls. Desktop clicks still require approval.
-
 ## Performance
 
-We timed how long it took to star the **Practice** note on an Apple M4 Pro with 48 GB of memory running macOS 26.6.2. We used **Fast** action speed and stopped the clock when the note’s state changed.
+### OpenSkydive vs. Freefall
 
-### Voice
+We gave both agents **12 requests on two simulated screens** using the same local Qwen3 4B model. OpenSkydive reached the correct control on all 12. [Freefall](https://github.com/walidboulanouar/freefall/tree/73a42ccf248f223d8be67164eee7735c5767de99) reached it on nine. We ran each request ten times on an M4 Pro with 48 GB of memory.
 
-We replayed two synthetic requests through Apple’s on-device recognizer. All 30 trials starred the note exactly once.
+| Screen | OpenSkydive | Freefall |
+| --- | ---: | ---: |
+| Music player · held out during tuning | 6 of 6 | 5 of 6 |
+| Practice note · used to tune OpenSkydive | 6 of 6 | 4 of 6 |
+
+For **“Start the music”**, both agents had to infer that Play was the right button. Median time to the first correct virtual click was **341 ms for OpenSkydive** and **605 ms for Freefall**. For six requests that named the control, OpenSkydive skipped the model entirely.
+
+This measures one action with the text and labels already available. It excludes speech, screen capture, pointer movement and approval. The test covers a small set of commands and does not measure overall desktop performance or Freefall’s Live mode. [Read all 12 requests, inspect the misses and rerun the comparison](benchmarks/README.md).
+
+### How long until the note changes?
+
+In [110 warm Practice trials](docs/TESTING.md#text-to-first-change), OpenSkydive starred the note exactly once per run. At Fast pace the median was **88 ms** for “Click Star” with Apple Vision OCR. For “Please mark this note as a favorite using the Star button,” Qwen used the note’s built-in labels and the exact-label shortcut. The median was **509 ms** to change the note and **1.30 s** to finish checking the result. The first run with both Qwen and Dexter starting cold took **14.64 s** to change the note.
+
+### Voice to first change
+
+In an [earlier Practice test](docs/TESTING.md#speech-replay), we replayed synthetic speech through Apple’s on-device recognizer on the same Mac. All 30 trials starred the note exactly once.
 
 | Request | Listening mode | Timer starts at | Median to change |
 | --- | --- | --- | ---: |
@@ -119,27 +150,12 @@ We replayed two synthetic requests through Apple’s on-device recognizer. All 3
 | “Click Star” | Continuous | Last voiced audio | **767 ms** |
 | “Could you click the Star button?” | Continuous | Last voiced audio | **901 ms** |
 
-Hold to talk skips the wait for silence. These trials used the note’s built-in labels and excluded microphone startup, physical key events, screen capture, model planning and human approval. Live desktop latency will vary.
+Hold to talk skips the wait for silence. These trials used built-in labels and excluded microphone startup, physical key events, screen capture, model planning and human approval. [See the timing procedure and local model results](docs/TESTING.md#latency).
 
-### Text to first change
-
-We switched **Prefer exact labels** off and on in the same build with Qwen and Dexter enabled. Each row compares ten pairs of warm runs. We reversed the order on alternate runs.
-
-| Request | Off | On | Less time |
-| --- | ---: | ---: | ---: |
-| “Could you click the Star button?” | 2.66 s | **87 ms** | 97% |
-| “Please mark this note as a favorite using the Star button.” | 2.99 s | **834 ms** | 72% |
-
-The first request used Apple Vision to read the rendered note. With the setting off, Dexter pointed outside the text and the app fell back to the label. Enabling the setting let OpenSkydive use the same label without calling either model.
-
-The second request used the note’s built-in labels. Qwen still planned the click and checked the result, but the matching label saved a Dexter call.
-
-All 40 runs starred the note exactly once. These medians start when OpenSkydive accepts the text. They exclude speech recognition, live desktop capture and approval. [See the full results and rerun the tests](docs/TESTING.md#latency).
-
-## How it compares
+## How it differs from OpenAI Skydive
 
 [OpenAI Skydive](https://openai.com/index/meet-skydive/) streams live desktop video and voice to its model, even while it acts. OpenSkydive transcribes speech on your Mac and uses a separate planner. It can keep a display stream open between voice commands and checks the screen again for each step. If the screen changes during a decision, the proposed action can be out of date. Check the target before approving.
 
 OpenSkydive is an independent, experimental project unaffiliated with OpenAI.
 
-[Run the tests](docs/TESTING.md) · [MIT license](LICENSE)
+[Architecture](docs/ARCHITECTURE.md) · [Run the tests](docs/TESTING.md) · [Contributing](CONTRIBUTING.md) · [MIT license](LICENSE)
