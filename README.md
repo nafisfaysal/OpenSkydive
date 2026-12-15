@@ -7,6 +7,7 @@
 </p>
 <p align="center">
   <a href="#quick-start">Quick start</a> ·
+  <a href="#screenshots">Screenshots</a> ·
   <a href="#performance">Performance</a> ·
   <a href="docs/GUIDE.md">User guide</a> ·
   <a href="docs/ARCHITECTURE.md">Architecture</a> ·
@@ -14,9 +15,13 @@
   <a href="CONTRIBUTING.md">Contributing</a>
 </p>
 
-OpenSkydive is a **computer-use agent** that can show you how to do a task or do it for you. Describe what you want by voice or text. With your permission, it reads your screen and uses the mouse and keyboard to work across your apps.
+OpenSkydive is a **computer-use agent for macOS**. Tell it what you want to do by voice or text. With your permission, it reads your screen and uses the mouse and keyboard across your apps.
 
-With a model enabled, ask *“Where do I star this note?”* and OpenSkydive can circle the button. Say *“Mark this note as a favorite”* and it can click for you. Watch each step, change direction mid-task or take over with your mouse.
+<p align="center">
+  <img src="docs/previews/listening.png" width="640" alt="OpenSkydive transcribing “Show me where to star this note” with the microphone and screen active">
+</p>
+
+Ask *“Where do I star this note?”* and OpenSkydive can circle the button. Say *“Mark this note as a favorite”* and it can click for you. Both examples use a [planner](#choose-your-models). You can interrupt by speaking again or take over with your mouse.
 
 ## Choose how much to delegate
 
@@ -42,6 +47,29 @@ open dist/OpenSkydive.app
 1. Choose **Practice** and press play. OpenSkydive renames and stars a sample note without a model download or desktop permissions.
 2. Choose **Use Mac**. In **Settings → Access**, enable Screen Recording to find controls and Accessibility to send input. Voice also needs Microphone and Speech Recognition.
 3. Try **Guide** in an app with a visible File menu. Say or type `Circle File`. Press **Control + Option + Space** to hide or reopen OpenSkydive.
+
+## Screenshots
+
+The panel follows your Mac’s appearance. It uses Liquid Glass on macOS 26 and a frosted background on earlier supported versions. Select any screenshot to see it full size.
+
+<table>
+  <tr>
+    <td width="55%" valign="top" align="center">
+      <strong>Light mode</strong><br>
+      <img src="docs/previews/light.png" alt="Light panel with the instruction field, microphone and Guide, Review and Assist controls">
+      <br><br><strong>Dark mode</strong><br>
+      <img src="docs/previews/dark.png" alt="Dark panel with Review selected and a mint waveform button">
+      <br><br><strong>Reduce Transparency</strong><br>
+      <img src="docs/previews/reduced-transparency.png" alt="The same panel with a solid background and stronger outlines">
+    </td>
+    <td width="45%" valign="top" align="center">
+      <strong>Review an action</strong><br>
+      <img src="docs/previews/review.png" alt="OpenSkydive asks to type “Sunday ideas” in the practice note, with Cancel and Allow once buttons">
+      <br><br><strong>Live settings</strong><br>
+      <img src="docs/previews/live-settings.png" alt="Voice shortcuts and independent switches for screen preparation and local model warmup">
+    </td>
+  </tr>
+</table>
 
 ## Try a voice command
 
