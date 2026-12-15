@@ -1,0 +1,357 @@
+import AppKit
+import Carbon.HIToolbox
+import Combine
+import SwiftUI
+
+private final class CommandPanel: NSPanel {
+    override var canBecomeKey: Bool { true }
+    override var canBecomeMain: Bool { false }
+}
+
+@MainActor
+final class WindowController: NSObject, NSApplicationDelegate {
+    private let session = Session()
+    private let overlay = Overlay()
+    private var statusItem: NSStatusItem!
+    private var panel: CommandPanel!
+    private var global: Any?
+    private var monitoring: AnyCancellable?
+    private var local: Any?
+    private var lastEscape = -10.0
+    private var hotKey: EventHotKeyRef?
+    private var handler: EventHandlerRef?
+    private var inspecting = false
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        inspecting = CommandLine.arguments.contains("--practice-test")
+        buildPanel()
+        if inspecting {
+            Task { await runPracticeTest() }
+            return
+        }
+        installMenu()
+        setShortcut()
+        installMonitors()
+        show()
+    }
+
+    private func buildPanel() {
+        let w = CommandPanel(
+            contentRect: CGRect(x: 0, y: 0, width: 500, height: 220), styleMask: [.borderless, .nonactivatingPanel],
+            backing: .buffered, defer: false)
+        panel = w
+        w.isFloatingPanel = true
+        w.isReleasedWhenClosed = false
+        w.isMovableByWindowBackground = true
+        w.hidesOnDeactivate = false
+        w.becomesKeyOnlyIfNeeded = false
+        w.backgroundColor = .clear
+        w.isOpaque = false
+        w.hasShadow = true
+        w.level = .statusBar
+        w.title = "OpenSkydive"
+        w.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
+        let host = NSHostingView(
+            rootView: PanelView(
+                s: session,
+                resize: { [weak self] height in
+                    DispatchQueue.main.async { self?.resize(height) }
+                }))
+        host.sizingOptions = []
+        w.contentView = host
+        session.hidePanel = { [weak self] in self?.hide() }
+        session.releaseInput = { [weak self] in self?.yieldFocus() }
+        session.changeShortcut = { [weak self] in self?.setShortcut() }
+        session.display = { [weak self] in
+            self?.panel.screen?.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID
+                ?? CGMainDisplayID()
+        }
+        session.preview = { [weak self] intent, scene in
+            if let intent, let scene { self?.avoid(intent, scene) }
+            self?.overlay.preview(intent, scene)
+        }
+        session.annotate = { [weak self] intent, scene in
+            guard let self else { return }
+            self.avoid(intent, scene)
+            self.overlay.add(intent, scene, self.session.ink)
+        }
+        session.clearOverlay = { [weak self] in self?.overlay.clear() }
+        session.prepare = { [weak self] intent, scene in
+            guard let self, self.panel.isVisible else { throw CancellationError() }
+            self.yieldFocus()
+            self.avoid(intent, scene)
+            if let hit = self.targetRect(intent, scene), self.panel.frame.intersects(hit) {
+                throw DiveError("Move the command bar away from the target and try again.")
+            }
+        }
+        position()
+    }
+    private func position() {
+        let screen = NSScreen.screens.first { $0.frame.contains(NSEvent.mouseLocation) } ?? NSScreen.main
+        guard let rect = screen?.visibleFrame else { return }
+        panel.setFrameTopLeftPoint(NSPoint(x: (rect.midX - 250).rounded(), y: rect.maxY - 14))
+    }
+    private func resize(_ height: CGFloat) {
+        let h = ceil(height)
+        guard h > 10, abs(panel.frame.height - h) > 0.1 else { return }
+        var frame = panel.frame
+        let minY = (panel.screen?.visibleFrame.minY ?? 0) + 4
+        frame.origin.y = max(minY, frame.maxY - h)
+        frame.size.height = h
+        panel.setFrame(frame, display: true)
+        panel.invalidateShadow()
+    }
+    private func targetRect(_ intent: Intent, _ scene: Scene) -> CGRect? {
+        var rect = intent.start?.bounds
+        if let end = intent.end { rect = rect?.union(end.bounds) ?? end.bounds }
+        if intent.action == .scroll && rect == nil {
+            rect = CGRect(x: scene.bounds.midX, y: scene.bounds.midY, width: 1, height: 1)
+        }
+        return rect.map { Overlay.cocoa($0).insetBy(dx: -18, dy: -18) }
+    }
+    private func avoid(_ intent: Intent, _ scene: Scene) {
+        guard let rect = targetRect(intent, scene), panel.frame.intersects(rect),
+            let area = panel.screen?.visibleFrame
+        else { return }
+        for y in [area.minY + 20, area.maxY - panel.frame.height - 20] {
+            for x in [area.midX - 250, area.minX + 12, area.maxX - 512] {
+                let frame = CGRect(origin: CGPoint(x: x, y: y), size: panel.frame.size)
+                if !frame.intersects(rect) {
+                    panel.setFrame(frame, display: true)
+                    return
+                }
+            }
+        }
+    }
+    private func yieldFocus() {
+        guard panel.isVisible, panel.isKeyWindow else { return }
+        // A nonactivating panel can still own the keyboard. Release its key
+        // status before checking the frontmost app and targeting input.
+        panel.orderOut(nil)
+        panel.orderFrontRegardless()
+    }
+
+    @objc func show() {
+        if !panel.isVisible { position() }
+        session.refresh()
+        panel.makeKeyAndOrderFront(nil)
+        session.focusToken += 1
+    }
+    @objc func hide() {
+        session.stop(silent: true)
+        session.clear()
+        session.cloudOK = false
+        session.drawer = .none
+        session.message = ""
+        panel.orderOut(nil)
+    }
+    @objc func toggle() { if panel.isVisible { hide() } else { show() } }
+    @objc func settings() {
+        session.stop(silent: true)
+        session.drawer = .settings
+        show()
+    }
+    @objc func stop() { session.stop() }
+    @objc func quit() { NSApplication.shared.terminate(nil) }
+
+    private func installMenu() {
+        let menu = NSMenu()
+        for (label, action) in [
+            ("Show or hide OpenSkydive", #selector(toggle)), ("Stop", #selector(stop)),
+            ("Settings…", #selector(settings)), ("Quit OpenSkydive", #selector(quit)),
+        ] {
+            let item = menu.addItem(withTitle: label, action: action, keyEquivalent: "")
+            item.target = self
+        }
+        let status = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+        status.button?.image = Theme.mark
+        status.button?.toolTip = "OpenSkydive"
+        status.menu = menu
+        statusItem = status
+        let bar = NSMenu()
+        let edit = NSMenu(title: "Edit")
+        for (name, selector, key) in [
+            ("Undo", "undo:", "z"), ("Cut", "cut:", "x"), ("Copy", "copy:", "c"),
+            ("Paste", "paste:", "v"), ("Select All", "selectAll:", "a"),
+        ] {
+            edit.addItem(withTitle: name, action: NSSelectorFromString(selector), keyEquivalent: key)
+        }
+        let item = NSMenuItem(title: "Edit", action: nil, keyEquivalent: "")
+        item.submenu = edit
+        bar.addItem(item)
+        NSApp.mainMenu = bar
+    }
+    private func setShortcut() {
+        if let hotKey {
+            UnregisterEventHotKey(hotKey)
+            self.hotKey = nil
+        }
+        if handler == nil {
+            var spec = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
+            InstallEventHandler(
+                GetApplicationEventTarget(),
+                { _, _, _ in
+                    DispatchQueue.main.async { (NSApp.delegate as? WindowController)?.toggle() }
+                    return noErr
+                }, 1, &spec, nil, &handler)
+        }
+        let id = EventHotKeyID(signature: 0x4F53_4456, id: 1)
+        let result = RegisterEventHotKey(
+            session.shortcut.code, UInt32(controlKey | optionKey), id, GetApplicationEventTarget(), 0, &hotKey)
+        session.shortcutWorks = result == noErr && handler != nil
+    }
+    private func escape(_ event: NSEvent) -> Bool {
+        guard panel.isVisible, event.type == .keyDown, event.keyCode == 53, !event.isARepeat else { return false }
+        let now = event.timestamp
+        if now - lastEscape < 1 {
+            lastEscape = -10
+            if session.active { session.stop() } else { hide() }
+        } else {
+            lastEscape = now
+        }
+        return true
+    }
+    private func watchForTakeover(_ active: Bool) {
+        if let global {
+            NSEvent.removeMonitor(global)
+            self.global = nil
+        }
+        guard active else { return }
+        var events: NSEvent.EventTypeMask = [
+            .mouseMoved, .leftMouseDown, .rightMouseDown, .scrollWheel, .leftMouseDragged,
+        ]
+        if AXIsProcessTrusted() { events.insert(.keyDown) }
+        global = NSEvent.addGlobalMonitorForEvents(matching: events) { [weak self] event in
+            guard let self, self.panel.isVisible else { return }
+            guard event.cgEvent?.getIntegerValueField(.eventSourceUserData) != MacDesktop.eventTag else { return }
+            if self.escape(event) { return }
+            if self.session.busy {
+                if event.type == .mouseMoved && abs(event.deltaX) + abs(event.deltaY) < 1.5 { return }
+                if self.session.pending != nil {
+                    if event.type != .mouseMoved { self.session.stop() }
+                } else {
+                    self.session.takeover()
+                }
+            }
+        }
+    }
+
+    private func installMonitors() {
+        // Only watch for takeover while an actual desktop task or voice session is active.
+        monitoring = session.$busy.combineLatest(session.$listening, session.$practice)
+            .map { ($0 || $1) && !$2 }.removeDuplicates()
+            .sink { [weak self] enabled in self?.watchForTakeover(enabled) }
+        local = NSEvent.addLocalMonitorForEvents(matching: [.keyDown]) { [weak self] event in
+            guard let self, self.panel.isVisible else { return event }
+            if self.escape(event) { return nil }
+            if event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command {
+                if event.keyCode == 12 {
+                    self.quit()
+                    return nil
+                }
+                if event.keyCode == 2 {
+                    self.session.toggleVoice()
+                    return nil
+                }
+                if event.keyCode == 43 {
+                    self.settings()
+                    return nil
+                }
+            }
+            if self.session.busy && event.keyCode != 36 { self.session.takeover() }
+            return event
+        }
+    }
+    func applicationWillTerminate(_ notification: Notification) {
+        session.stop(silent: true)
+        Dexter.shared.shutdown()
+        ModelProcess.qwen.shutdown()
+        if let global { NSEvent.removeMonitor(global) }
+        if let local { NSEvent.removeMonitor(local) }
+        if let hotKey { UnregisterEventHotKey(hotKey) }
+        if let handler { RemoveEventHandler(handler) }
+    }
+
+    /// The smoke test renders only this app's own view, never the desktop.
+    /// It uses no global monitor, remote provider, real screen or microphone.
+    private func runPracticeTest() async {
+        func capture(_ name: String) async throws {
+            try await sleepMS(350)
+            guard let view = panel.contentView else { throw DiveError("Missing command bar.") }
+            view.layoutSubtreeIfNeeded()
+            guard let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else {
+                throw DiveError("Could not render.")
+            }
+            view.cacheDisplay(in: view.bounds, to: rep)
+            if CommandLine.arguments.contains("--save-panels") {
+                guard let data = rep.representation(using: .png, properties: [:]) else {
+                    throw DiveError("Could not save practice image.")
+                }
+                try data.write(
+                    to: URL(fileURLWithPath: FileManager.default.currentDirectoryPath).appendingPathComponent(
+                        name + ".png")
+                )
+            }
+            print("Panel", name, view.bounds.size)
+        }
+        do {
+            session.screenAccess = false
+            session.inputAccess = false
+            panel.orderFrontRegardless()
+            try await capture("first-run")
+            session.switchTarget()
+            try await capture("practice")
+            session.start(PracticeBoard.example)
+            for _ in 0..<90 where session.busy { try await sleepMS(100) }
+            guard session.board.title == "Sunday ideas", session.board.starred, !session.busy else {
+                throw DiveError("Practice flow did not finish: \(session.message)")
+            }
+            try await capture("result")
+            session.start("Circle Color")
+            try await sleepMS(100)
+            guard session.board.highlight?.start?.id == 3 else { throw DiveError("Practice annotation failed.") }
+            try await capture("circle")
+            session.start("Wait then click Color")
+            try await sleepMS(100)
+            session.stop()
+            try await sleepMS(1050)
+            guard !session.board.blue else { throw DiveError("Cancelled action ran.") }
+            if CommandLine.arguments.contains("--dexter-test") {
+                guard Dexter.installed else { throw DiveError("Dexter not installed here.") }
+                if CommandLine.arguments.contains("--qwen-test") {
+                    session.tryLocalModels()
+                } else {
+                    session.board.reset()
+                    session.useDexter = true
+                    session.start("Click the Star button")
+                }
+                for _ in 0..<1500 where session.busy { try await sleepMS(100) }
+                print("Dexter:", session.message)
+                guard session.board.starred, !session.busy else { throw DiveError("Dexter did not hit Star.") }
+                try await capture("dexter")
+                session.useDexter = false
+                session.engine = .device
+            }
+            session.switchTarget()
+            session.drawer = .settings
+            try await capture("settings")
+            session.tab = .engine
+            try await capture("model")
+            session.engine = .openAI
+            try await capture("cloud")
+            session.engine = .device
+            session.drawer = .none
+            session.busy = true
+            session.pending = Approval(
+                intent: Intent(
+                    action: .type, text: "Sunday ideas", start: nil, end: nil, reason: "Enter the new heading."),
+                app: "Practice note")
+            try await capture("approval")
+            print("Practice UI integration passed")
+            exit(0)
+        } catch {
+            print(error.localizedDescription)
+            exit(1)
+        }
+    }
+}

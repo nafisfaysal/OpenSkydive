@@ -1,0 +1,27 @@
+.build/
+.swiftpm/
+.DS_Store
+*.xcuserstate
+dist/
+*.app/
+.env
+.env.*
+*.log
+*.xcuserdatad/
+
+/.runtime
+__pycache__/
+
+# Local captures and model files
+docs/*.png
+screenshots/
+*.mov
+*.mp4
+*.safetensors
+*.gguf
+*.mlmodelc/
+*.p12
+*.mobileprovision
+*.key
+.venv/
+/*.png

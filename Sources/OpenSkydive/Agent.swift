@@ -1,0 +1,110 @@
+import Foundation
+
+@MainActor
+protocol Desktop: AnyObject {
+    var practice: Bool { get }
+    func observe(labels: Bool, image: Bool) async throws -> Scene
+    func perform(_ intent: Intent, on scene: Scene, pace: Pace) async throws
+    func close()
+}
+
+/// All providers pass through this loop. Each iteration resolves one proposal
+/// against one observation and checks for cancellation before dispatch.
+@MainActor
+struct Agent {
+    let desktop: Desktop
+    var planner: Planning = Planner()
+    var targeting: Targeting = Dexter.shared
+    var progress: (String) -> Void = { _ in }
+    var review: (Intent, Scene) async throws -> Void
+    var willPerform: (Intent) -> Void = { _ in }
+    var recorded: (String) -> Void = { _ in }
+
+    func run(goal: String, previous: [String], options: Options, skip: Int = 0) async throws -> String {
+        guard !goal.trimmed.isEmpty, goal.count <= 1400 else {
+            throw DiveError("Enter a request of up to 1,400 characters.")
+        }
+        let direct = Command.parse(goal).map { Array($0.dropFirst(skip)) }
+        if direct?.isEmpty == true { return "All requested steps have already run." }
+        let limit = min(24, max(1, options.limit))
+        if let direct, direct.count > limit { throw DiveError("This request exceeds your \(limit)-step limit.") }
+        var actions = [String]()
+        var last: Intent?
+        var repetitions = 0
+        defer { desktop.close() }
+        for index in 0..<limit {
+            try Task.checkCancellation()
+            let next = direct?[index]
+            progress(next == nil ? "Reading the screen" : "Step \(index + 1) of \(direct?.count ?? 1)")
+            let scene = try await desktop.observe(
+                labels: next?.needsLabels ?? true,
+                image: (next == nil && options.engine.vision) || (options.dexter && (next?.needsLabels ?? true)))
+            try Task.checkCancellation()
+            try Safety.check(scene)
+            var step: Step
+            if let next {
+                step = options.dexter && next.needsLabels ? next.step : try next.resolve(scene)
+            } else {
+                progress("Planning step \(index + 1) · \(options.engine.rawValue)")
+                step = try await planner.next(
+                    Request(goal: goal, history: previous + actions, scene: scene, options: options, completed: actions)
+                )
+            }
+            try Task.checkCancellation()
+            if step.action.terminal {
+                guard !step.text.trimmed.isEmpty else { throw DiveError("The planner returned an empty answer.") }
+                return String(step.text.trimmed.prefix(1600))
+            }
+            if options.dexter && step.action.targeted {
+                do { step = try await locate(step, direct: next, on: scene, using: targeting) } catch let failure
+                    as DiveError
+                {
+                    try Task.checkCancellation()
+                    // A single, exact OCR match is the only allowed fallback.
+                    guard let next, let name = next.name, let match = try? scene.find(name),
+                        match.label.searchKey == name.searchKey, next.destination == nil
+                    else { throw failure }
+                    step = try next.resolve(scene)
+                    step.reason = "Dexter did not resolve this target. Using the exact visible label."
+                    progress("Using the exact label for “\(name)”")
+                }
+            }
+            var intent = try step.resolved(on: scene)
+            if options.mode == .guide { intent = Safety.guide(intent) }
+            if direct == nil, let last, intent.repeats(last) {
+                repetitions += 1
+                if repetitions >= (intent.action == .scroll || intent.action == .wait ? 3 : 1) {
+                    throw DiveError("The planner repeated a step. I stopped to avoid a loop.")
+                }
+            } else {
+                repetitions = 0
+            }
+            last = intent
+            if !desktop.practice && Safety.needsReview(intent, mode: options.mode, direct: direct != nil) {
+                try await review(intent, scene)
+            }
+            try Task.checkCancellation()
+            progress(intent.summary)
+            willPerform(intent)
+            if intent.action == .wait {
+                try await sleepMS(900)
+            } else {
+                try await desktop.perform(intent, on: scene, pace: options.pace)
+            }
+            try Task.checkCancellation()
+            let entry = String(intent.summary.prefix(240))
+            actions.append("Performed: " + entry)
+            recorded(entry)
+            if let direct {
+                if index + 1 == direct.count {
+                    if intent.action.marker { return intent.text.isEmpty ? entry : intent.text }
+                    return direct.count == 1 ? "Finished · \(entry)" : "Finished \(direct.count) steps · \(entry)"
+                }
+            } else if intent.action.marker {
+                return !intent.text.isEmpty ? intent.text : (!intent.reason.isEmpty ? intent.reason : entry)
+            }
+            try await sleepMS(options.pace.settle)
+        }
+        return "Stopped at your \(limit)-step limit. Check the result before continuing."
+    }
+}

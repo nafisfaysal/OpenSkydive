@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 112 112">
+  <title>OpenSkydive</title>
+  <g transform="rotate(-10 56 56)" fill="#000">
+    <path d="M5 56C5 32 22 11 45 7C35 17 30 33 29 51Q17 49 5 56Z"/>
+    <path d="M36 50C38 22 47 6 56 6C65 6 74 22 76 50Q56 43 36 50Z"/>
+    <path d="M83 51C82 33 77 17 67 7C90 11 107 32 107 56Q95 49 83 51Z"/>
+    <path d="M14 64L33 79M98 64L79 79" fill="none" stroke="#000" stroke-width="8" stroke-linecap="round"/>
+    <path d="M53 57Q56 50 59 57L77 102Q79 107 74 105L56 97L38 105Q33 107 35 102Z"/>
+  </g>
+</svg>

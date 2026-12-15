@@ -1,0 +1,13 @@
+name: Test macOS
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  mac:
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: ./scripts/test.sh
+      - run: ./scripts/build.sh

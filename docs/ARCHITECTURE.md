@@ -1,0 +1,32 @@
+# How OpenSkydive works
+
+The executable is a Swift Package Manager target. AppKit hosts a nonactivating SwiftUI panel. The separate transparent overlay ignores mouse events.
+
+## From request to action
+
+1. **Session.swift** owns the current request, settings, approval continuation, voice state and in-memory history. Each run has an identity. A replacement revokes the old identity and cancels outstanding work.
+2. **Commands.swift** recognizes explicit English commands. An unrecognized sequence goes to a planner as a whole. **Voice.swift** requests on-device speech recognition, displays interim text and commits an instruction after a pause or final transcript. A leading annotation followed by “then” can start early. Spoken corrections and typed requests replace outstanding tasks.
+3. **Screen.swift** uses ScreenCaptureKit for the display containing the panel, excludes this app and requests up to six updates per second. New frames replace older ones. A recent preceding frame is available for Dexter. Vision converts recognized labels to Quartz coordinates. A direct keyboard command needs no screen frame.
+4. **Planning.swift** presents recent turns, actions already taken, current labels and user preferences. Apple and Qwen work with text. Vision providers also get one JPEG per planning step. The OpenAI adapter uses the [Responses API structured output format](https://developers.openai.com/api/docs/guides/structured-outputs). Ollama uses the local chat API. Network redirects are rejected.
+5. **Agent.swift** requests one action per observation. **Domain.swift** resolves a positive screen label ID or normalized coordinates from 0 to 1000 against the captured display. **Safety.swift** enforces the chosen mode in native code. Review is the default.
+6. **MacDesktop.swift** checks cancellation, foreground process, display, available Accessibility focus information and image patches near pointer targets. It dispatches only supported operations. The practice adapter in **Practice.swift** instead targets a self-contained note. A changed target, repeated planner action or step limit stops the run.
+
+## Local model pair
+
+**ModelProcess.swift** starts one process per model on demand. Requests travel through private pipes as newline-delimited JSON. The bridges receive a limited environment, run Python in isolated mode, disable Hugging Face network resolution and use pinned local snapshots. They have no listening network port. Stop cancels pending inference. Idle workers expire after three minutes.
+
+**Qwen** receives the textual screen inventory and returns an action, a target ID and text. Its prediction is untrusted. Unexpected JSON and unsupported operations halt the step.
+
+**Dexter** receives a short label, the available frames and initial pointer location. The bridge fits the image into a supported grid, preserves aspect ratio, tracks padding and runs up to six local predictions. It uses a simulated cursor history with the upstream MLX runner. The first proposed press is mapped back to the original display. The agent chooses the requested input type. For example, a guide instruction can draw a circle at the point without clicking. A direct drag resolves both endpoints and Swift performs the drag. If prediction fails for a single explicit name, a unique exact label can be used. The bridge itself never posts input.
+
+This is a target-selection integration of [Dexter](https://github.com/Steelman-Labs/dexter). Continuous replay of model-generated mouse trajectories, including gesture timing, is outside this version. Screen changes during planning can invalidate a proposed target.
+
+## When the screen changes
+
+New instructions cancel the old task. Screen changes alone do not interrupt a model call. The app checks the area around a proposed click, but a change elsewhere can affect which item the user intends. For example, a second report can appear while a planner is selecting the newest one. The first report can still be in the same position. Cancel and repeat the request if the list changes during review.
+
+## Scope compared with Skydive
+
+[OpenAI describes](https://openai.com/index/meet-skydive/) streaming audio and desktop video to a specialized inference stack. OpenSkydive uses local dictation, a bounded capture stream and discrete model calls. The models see observations when a step is planned. It supports a single display per task, a shared pointer, adjustable motion speed, three annotation colors, a choice of shortcuts, and short-lived task context. There is no shared ChatGPT account, usage plan, private model endpoint or equivalent safety stack. No performance parity is claimed.
+
+The current default of 12 steps can be adjusted between 1 and 24. Assist automates only scrolling, pointer movement, explicit app launches and a small set of navigational keys. Clicks, drags and typing require confirmation on the desktop even in Assist. In Guide, proposals to change the desktop are converted to explanations or visual marks.
