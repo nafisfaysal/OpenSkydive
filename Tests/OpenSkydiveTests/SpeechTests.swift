@@ -5,7 +5,7 @@
     @testable import OpenSkydive
 
     @MainActor
-    private final class SimulatedSpeech: SpeechSource {
+    final class SimulatedSpeech: SpeechSource {
         let name = "Synthetic"
         var finalized = 0
         var turns = 0

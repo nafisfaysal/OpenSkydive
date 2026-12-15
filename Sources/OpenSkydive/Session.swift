@@ -39,11 +39,15 @@ final class Session: ObservableObject {
     @Published var message = ""
     @Published var error = false
     @Published var busy = false
+    @Published var performingStep = false
     @Published var listening = false
     @Published var startingVoice = false
     @Published var transcript = ""
     @Published var prepareWhileSpeaking = false
     @Published var warmModels = true
+    @Published var requireCanopy = UserDefaults.standard.bool(forKey: "requireCanopy") {
+        didSet { UserDefaults.standard.set(requireCanopy, forKey: "requireCanopy") }
+    }
     @Published private(set) var holding = false
     @Published private(set) var liveScreen = false
     @Published private(set) var lastTiming: LatencyReport?
@@ -53,6 +57,7 @@ final class Session: ObservableObject {
     @Published var pending: Approval?
     @Published var activity: [Entry] = []
     @Published var drawer: Drawer = .none
+    @Published var panelMode: PanelMode = .automatic
     @Published var tab: Preference = .access
     @Published var practice = false
     @Published var screenAccess = false
@@ -134,7 +139,7 @@ final class Session: ObservableObject {
         if startingVoice { return "Starting mic" }
         if listening { return holding ? "Hold to talk" : "Listening" }
         if capture { return "Viewing display" }
-        if busy { return "Working" }
+        if busy { return phase.rawValue }
         if practice { return useDexter ? "Practice · Dexter" : "Practice" }
         let name =
             engine == .device
@@ -162,14 +167,24 @@ final class Session: ObservableObject {
             if !value.isEmpty && self.busy {
                 self.cancelWork(interruptAt: self.voice.onsetTime)
             }
-            self.transcript = value
+            // Voice clears the transcript immediately before delivering its
+            // final result. Keep a matching draft until we check that result.
+            guard !value.isEmpty else {
+                self.transcript = ""
+                return
+            }
+            guard let request = self.spokenRequest(value) else { return }
+            self.transcript = request
             self.prepareFragment()
         }
         voice.onPhrase = { [weak self] value, early in
             guard let self, self.listening, !early else { return }
             let end = self.voiceEnd
             self.voiceEnd = nil
-            self.start(value, spoken: true, end: end)
+            // Re-evaluate the whole utterance. Recognition can revise the
+            // address or turn a command into reported speech.
+            guard let request = self.spokenRequest(value) else { return }
+            self.start(request, spoken: true, end: end)
         }
         voice.onStop = { [weak self] in self?.stop() }
         voice.onError = { [weak self] error in
@@ -196,6 +211,19 @@ final class Session: ObservableObject {
             prep.begin(warm: self.warmModels, engine: self.engine, dexter: self.useDexter)
         }
         refresh()
+    }
+
+    private func spokenRequest(_ value: String) -> String? {
+        switch SpeechIntent.classify(
+            value, locale: locale, holding: holding, requireCanopy: requireCanopy, hasHistory: !context.isEmpty)
+        {
+        case .request(let request): return request
+        case .stop: stop()
+        case .ignore:
+            transcript = ""
+            live?.discardTurn()
+        }
+        return nil
     }
 
     private func prepareFragment() {
@@ -256,6 +284,7 @@ final class Session: ObservableObject {
     private func beginVoice(hold: Bool) {
         if busy { cancelWork(interruptAt: ProcessInfo.processInfo.systemUptime) }
         drawer = .none
+        if !canResume { say("") }
         holding = hold
         startingVoice = true
         voice.locale = locale
@@ -278,6 +307,7 @@ final class Session: ObservableObject {
         live?.end(borrowed: activeScreen, completing: busy)
         live = nil
         liveScreen = false
+        if !busy { panelMode = .automatic }
     }
     func screenContextChanged() {
         guard liveScreen || activeScreen != nil else { return }
@@ -290,6 +320,7 @@ final class Session: ObservableObject {
         board.highlight = nil
     }
     func resetConversation() {
+        panelMode = .automatic
         stop(silent: true)
         clear()
         context = []
@@ -349,7 +380,9 @@ final class Session: ObservableObject {
         activeDesktop = nil
         capture = false
         dispatching = false
+        performingStep = false
         busy = false
+        if !active { panelMode = .automatic }
         task = nil
     }
 
@@ -471,11 +504,14 @@ final class Session: ObservableObject {
                 }
             },
             willPerform: { [weak self] intent in
-                if self?.token == run { self?.dispatching = intent.action.input }
+                guard let self, self.token == run else { return }
+                self.dispatching = intent.action.input
+                self.performingStep = true
             },
             recorded: { [weak self] entry in
                 guard let self, self.token == run else { return }
                 self.dispatching = false
+                self.performingStep = false
                 self.completedSteps += 1
                 self.log("checkmark", entry)
                 self.remember("Performed: " + entry)

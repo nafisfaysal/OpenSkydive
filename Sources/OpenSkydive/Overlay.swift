@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import SwiftUI
 
 struct Mark: Identifiable {
@@ -7,77 +8,136 @@ struct Mark: Identifiable {
     let screen: CGRect
     let color: Color
     var review = false
+
+    var caption: String {
+        // The confirmation card is the only place for a proposed action’s
+        // details. Never echo dictation, label text or reasons in a preview.
+        if review { return intent.action.name + " here" }
+        if !intent.text.trimmed.isEmpty { return String(intent.text.trimmed.prefix(200)) }
+        let start = intent.start?.label.trimmed ?? ""
+        if let end = intent.end { return "\(start.prefix(42)) → \(end.label.prefix(42))" }
+        return start.isEmpty ? intent.action.name : String(start.prefix(84))
+    }
+
+    var symbol: String {
+        if review { return "checkmark.shield" }
+        switch intent.action {
+        case .arrow: return "arrow.up.right"
+        case .circle: return "circle"
+        case .box: return "rectangle.dashed"
+        case .point: return "cursorarrow"
+        default: return "text.bubble"
+        }
+    }
 }
 
 struct MarkLayer: View {
     let marks: [Mark]
+    var reserved: [CGRect] = []
+    var visible: CGRect?
+    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.accessibilityReduceTransparency) private var solid
+
     var body: some View {
-        GeometryReader { proxy in
-            ForEach(Array(marks.enumerated()), id: \.element.id) { index, mark in
-                let t = mark.intent
-                let b = mark.screen
-                let start = t.start?.bounds.offsetBy(dx: -b.minX, dy: -b.minY)
-                let end = t.end?.bounds.offsetBy(dx: -b.minX, dy: -b.minY)
-                let w = proxy.size.width
-                let h = proxy.size.height
-                let point = CGPoint(x: start?.midX ?? w / 2, y: start?.midY ?? h * 0.68 + CGFloat(index) * 38)
-                let label =
-                    mark.review
-                    ? t.action.name + " here"
-                    : (t.text.isEmpty ? (t.action == .point ? t.start?.label ?? "" : "") : t.text)
-                if let start {
-                    let width = max(start.width + 20, 36)
-                    let height = max(start.height + 16, 32)
-                    if let end {
-                        Canvas { context, _ in
-                            let p = CGPoint(x: end.midX, y: end.midY)
-                            let angle = atan2(p.y - point.y, p.x - point.x)
-                            var path = Path()
-                            path.move(to: point)
-                            path.addLine(to: p)
-                            for a in [angle - 0.56, angle + 0.56] {
-                                path.move(to: p)
-                                path.addLine(to: CGPoint(x: p.x - 16 * cos(a), y: p.y - 16 * sin(a)))
-                            }
-                            context.stroke(
-                                path, with: .color(mark.color), style: StrokeStyle(lineWidth: 4, lineCap: .round))
-                        }.shadow(color: .black.opacity(0.65), radius: 3, y: 1)
-                    }
-                    RoundedRectangle(cornerRadius: t.action == .box ? 6 : min(width, height) / 2)
-                        .strokeBorder(mark.color, lineWidth: 3.5)
-                        .background(
-                            mark.color.opacity(0.12),
-                            in: RoundedRectangle(cornerRadius: t.action == .box ? 6 : min(width, height) / 2)
-                        )
-                        .frame(width: width, height: height)
-                        .shadow(color: .black.opacity(0.72), radius: 2, y: 1).position(point)
-                    if t.action == .point || mark.review {
-                        Image(systemName: "cursorarrow").font(.system(size: 26, weight: .bold)).foregroundStyle(
-                            mark.color
-                        )
-                        .shadow(color: .black, radius: 2).position(x: point.x + 12, y: point.y + 13)
-                    }
-                }
-                if !label.isEmpty {
-                    let dy = (start?.height ?? 0) / 2 + 38
-                    Text(String(label.prefix(200))).font(.system(size: 15, weight: .semibold, design: .rounded))
-                        .foregroundStyle(mark.color).lineLimit(4)
-                        .padding(.horizontal, 14).padding(.vertical, 9)
-                        .background(Theme.ink, in: RoundedRectangle(cornerRadius: 12))
-                        .overlay(RoundedRectangle(cornerRadius: 12).stroke(mark.color.opacity(0.8), lineWidth: 1))
-                        .shadow(color: .black.opacity(0.35), radius: 7, y: 3)
-                        .frame(maxWidth: 290)
-                        .position(
-                            x: min(w - 150, max(150, point.x)),
-                            y: min(h - 50, max(50, point.y + dy < h - 48 ? point.y + dy : point.y - dy)))
+        Canvas { context, _ in
+            var occupied = reserved
+            for mark in marks {
+                let layout = AnnotationLayout(screen: mark.screen)
+                if let start = mark.intent.start { occupied.append(layout.ring(for: start)) }
+                if let end = mark.intent.end { occupied.append(layout.ring(for: end)) }
+                drawTarget(mark, layout: layout, in: &context)
+            }
+
+            // Give the current approval first choice of space, then newer
+            // annotations. Paint the approval last if space is limited.
+            var labels = [(GraphicsContext.ResolvedSymbol, CGRect)]()
+            for mark in marks.reversed() {
+                guard let badge = context.resolveSymbol(id: mark.id) else { continue }
+                let layout = AnnotationLayout(screen: mark.screen)
+                let ring = mark.intent.start.map { layout.ring(for: $0) }
+                let box = layout.callout(size: badge.size, anchor: ring, avoiding: occupied, visible: visible)
+                occupied.append(box)
+                labels.append((badge, box))
+                if let ring, !ring.intersects(box) {
+                    var path = Path()
+                    path.move(to: AnnotationLayout.edge(of: ring, toward: box))
+                    path.addLine(to: AnnotationLayout.edge(of: box, toward: ring))
+                    stroke(path, color: mark.color, width: 1.5, in: &context)
                 }
             }
-        }.allowsHitTesting(false)
+            for (badge, box) in labels.reversed() { context.draw(badge, in: box) }
+        } symbols: {
+            ForEach(marks) { mark in
+                let compact = AnnotationLayout(screen: mark.screen).compact
+                HStack(spacing: 7) {
+                    Image(systemName: mark.symbol).foregroundStyle(mark.color)
+                    Text(mark.caption).lineLimit(compact ? 2 : 4).foregroundStyle(.white)
+                }
+                .font(.system(size: compact ? 12 : 14, weight: .semibold))
+                .padding(.horizontal, compact ? 10 : 13)
+                .padding(.vertical, compact ? 6 : 9)
+                .frame(maxWidth: compact ? 184 : 290)
+                .fixedSize()
+                .background(Theme.ink, in: RoundedRectangle(cornerRadius: 12))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 12)
+                        .strokeBorder(mark.color, lineWidth: contrast == .increased ? 2 : 1)
+                }
+                .tag(mark.id)
+            }
+        }
+        .allowsHitTesting(false)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(marks.map(\.caption).joined(separator: ". "))
+    }
+
+    private func stroke(_ path: Path, color: Color, width: CGFloat, in context: inout GraphicsContext) {
+        let border: CGFloat = contrast == .increased ? 3 : 1.75
+        context.stroke(path, with: .color(Theme.ink), style: StrokeStyle(lineWidth: width + border, lineCap: .round))
+        context.stroke(path, with: .color(color), style: StrokeStyle(lineWidth: width, lineCap: .round))
+    }
+
+    private func drawTarget(_ mark: Mark, layout: AnnotationLayout, in context: inout GraphicsContext) {
+        guard let start = mark.intent.start else { return }
+        let ring = layout.ring(for: start)
+        let width: CGFloat = layout.compact ? 2 : 3
+        // Long fields often have text flush with the left edge.
+        let radius =
+            mark.intent.action == .box ? 6 : (ring.width > 3 * ring.height ? 10 : min(ring.width, ring.height) / 2)
+        let outline = Path(roundedRect: ring, cornerRadius: radius)
+        if !solid { context.fill(outline, with: .color(mark.color.opacity(0.10))) }
+        stroke(outline, color: mark.color, width: width, in: &context)
+        // An edge-clipped ring can be asymmetric. Keep the indicated pixel
+        // and the arrow tip at their exact action coordinates.
+        if start.id == 0 {
+            let point = layout.point(for: start)
+            let dot = Path(ellipseIn: CGRect(x: point.x - 3, y: point.y - 3, width: 6, height: 6))
+            context.fill(dot, with: .color(mark.color))
+            context.stroke(dot, with: .color(Theme.ink), lineWidth: 1)
+        }
+        if let end = mark.intent.end {
+            let to = layout.point(for: end)
+            let from =
+                ring.contains(to)
+                ? layout.point(for: start) : AnnotationLayout.edge(of: ring, toward: CGRect(origin: to, size: .zero))
+            let angle = atan2(to.y - from.y, to.x - from.x)
+            let head: CGFloat = layout.compact ? 8 : 13
+            var arrow = Path()
+            arrow.move(to: from)
+            arrow.addLine(to: to)
+            for a in [angle - 0.56, angle + 0.56] {
+                arrow.move(to: to)
+                arrow.addLine(to: CGPoint(x: to.x - head * cos(a), y: to.y - head * sin(a)))
+            }
+            stroke(arrow, color: mark.color, width: width, in: &context)
+        }
     }
 }
 
 @MainActor
 final class Overlay {
+    weak var panel: NSPanel?
+    private var tracking: AnyCancellable?
     private var window: NSPanel?
     private var retained: [Mark] = []
     private var transient: Mark?
@@ -108,6 +168,7 @@ final class Overlay {
         redraw()
     }
     private func redraw() {
+        tracking = nil
         let entries = retained + [transient].compactMap { $0 }
         guard let last = entries.last else {
             window?.orderOut(nil)
@@ -127,8 +188,24 @@ final class Overlay {
             w.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle, .stationary]
             window = w
         }
-        let view = NSHostingView(rootView: MarkLayer(marks: entries.filter { $0.screen == last.screen }))
+        let visible = NSScreen.screens.first { $0.frame == rect }?.visibleFrame
+        let view = NSHostingView(
+            rootView: MarkLayer(
+                marks: entries.filter { $0.screen == last.screen },
+                visible: visible.map { AnnotationLayout.localFrame($0, on: rect) }))
         view.sizingOptions = []
+        if let panel {
+            // The compact panel can expand for review after the first preview.
+            // Track it only while visible marks need space on the desktop.
+            let center = NotificationCenter.default
+            view.rootView.reserved = [AnnotationLayout.localFrame(panel.frame, on: rect)]
+            tracking = center.publisher(for: NSWindow.didMoveNotification, object: panel)
+                .merge(with: center.publisher(for: NSWindow.didResizeNotification, object: panel))
+                .sink { [weak view, weak panel] _ in
+                    guard let panel else { return }
+                    view?.rootView.reserved = [AnnotationLayout.localFrame(panel.frame, on: rect)]
+                }
+        }
         window?.contentView = view
         window?.setFrame(rect, display: true)
         window?.orderFrontRegardless()

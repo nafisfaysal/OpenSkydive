@@ -2,7 +2,7 @@
 
 [Build the app](../README.md#quick-start) and look for the parachute in the menu bar. OpenSkydive has no Dock icon. The local build is ad hoc signed by default. Keep the app in `dist` if you plan to use the optional local models.
 
-The panel follows your Mac’s light or dark appearance. It uses Liquid Glass on macOS 26 and a frosted background on earlier supported versions. Turn on **Reduce Transparency** for a solid background. **Reduce Motion** hides the moving microphone bars and turns off the animation when you switch modes.
+The panel follows your Mac’s light or dark appearance. It uses Liquid Glass on macOS 26 and a frosted background on earlier supported versions. Turn on **Reduce Transparency** for a solid background. **Reduce Motion** keeps the orb still, hides the moving microphone bars and turns off the animation when you switch modes.
 
 ## Your first task
 
@@ -20,11 +20,29 @@ For desktop tasks, start in **Guide** with a single display and a clean document
 
 Direct commands use English. Join actions with `then` and quote text that contains the word “then”. Try `open`, `click`, `double click`, `right click`, `move to`, `drag A to B`, `scroll down`, `press`, `type`, `point to`, `circle`, `outline`, `note`, `draw an arrow from A to B` or `wait`. If a sequence does not fully parse, the whole request goes to the selected planner. Some shortcuts assume a US keyboard layout.
 
+## Canopy
+
+Click the inward arrows on the desktop panel to leave just the Canopy orb. Click it again to return to the panel. Collapsing keeps your draft and does not start listening.
+
+During continuous listening or a desktop task, the panel can shrink to a compact control automatically. Click the orb or its text to see the full transcript and controls. The full panel stays open for Practice, pending approvals, errors and paused work that you can resume.
+
+| Indicator | What it means |
+| --- | --- |
+| Listening | The microphone is on. The orb reacts to input volume. |
+| Thinking | OpenSkydive is checking the screen, planning or between steps. |
+| Working | A step is running. |
+| Red microphone or display | The microphone or screen feed is active. Both icons can appear together. |
+
+The crossed-out microphone mutes voice. The square **Stop** button ends the task and listening. An approval always shows the proposed action in the full panel. Expanding or collapsing never grants permission.
+
+In **Practice**, try `Circle Color`, then `Draw an arrow from Title to Star`. A label points to the control. On your desktop, the same marks let clicks pass through. Use **Clear marks** to remove them.
+
 ## Shortcuts and voice
 
 | Shortcut | Action |
 | --- | --- |
 | Control + Option + Space | Show or hide the panel. Hiding stops the current task. |
+| Shift + Command + M | Collapse or expand the desktop panel while it has focus. |
 | Command + D | Toggle continuous listening when the panel has focus. |
 | Control + Option + V | Hold to talk while the panel has focus and continuous listening is off. Release V to finish. |
 | Command + , | Open Settings when the panel has focus. |
@@ -36,11 +54,15 @@ To dictate, click the waveform button. The bars show the input level as you spea
 
 For a single request, hold the shortcut until the microphone is ready, speak, then release. Release ends recording and asks the recognizer to confirm the final words. Releasing before startup completes cancels the recording. The hold times out after one minute. Use the mic button for first-time permission setup.
 
+In English, continuous listening uses the start of the phrase to recognize requests. For example, `Click Star` can run and `She said click Star` is ignored. Follow-ups such as `the other one` need an earlier turn. This filter can miss requests and mistake nearby conversation for instructions. It cannot tell who is speaking. Other languages skip the English phrase filter.
+
+For a shared space, turn on **Settings → Live → Require “Canopy”** and say `Canopy, click Star` as one phrase. Start each new spoken request with the name. The setting is saved on your Mac and applies to all languages during continuous listening. **Stop** and **cancel** still work without the name. Hold to talk or type to bypass both filters.
+
 With continuous listening, shorter commands need less quiet time than dictated text. Wait for the previous instruction to register before starting another. Speaking during a task cancels outstanding work, including pending approval. Background noise can also interrupt a task. Check for changes that already happened before repeating a command.
 
 ### Live settings
 
-- **Prepare the screen while I speak** is off on launch. Enable it to let OpenSkydive read the display under the panel while listening. The header shows **Mic + screen**. A change of foreground app or display ends this live session, including when a requested app opens. Start listening again in the new app. Practice uses only the sample note.
+- **Prepare the screen while I speak** is off on launch. Enable it to let OpenSkydive read the display under the panel while listening. The compact control shows both icons. The expanded header shows **Mic + screen**. A change of foreground app or display ends this live session, including when a requested app opens. Start listening again in the new app. Practice uses only the sample note.
 - **Warm up selected MLX models** starts installed Qwen or Dexter with synthetic data when the mic becomes ready and keeps the selected workers warm while you listen. Disable it to save memory and power. Use a trusted local runtime.
 - Mute ends listening. A confirmed task can continue using its screen until it finishes. **Stop** ends both. Hiding the panel also stops both.
 

@@ -23,6 +23,9 @@ final class WindowController: NSObject, NSApplicationDelegate {
     private var hotKey: EventHotKeyRef?
     private var handler: EventHandlerRef?
     private var inspecting = false
+    private var reviewRect: CGRect?
+    private var annotationRect: CGRect?
+    private var resizeRequest: CGSize?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         inspecting = CommandLine.arguments.contains("--practice-test")
@@ -43,6 +46,7 @@ final class WindowController: NSObject, NSApplicationDelegate {
             styleMask: [.borderless, .nonactivatingPanel],
             backing: .buffered, defer: false)
         panel = w
+        overlay.panel = w
         if inspecting {
             let dark = CommandLine.arguments.contains("--dark")
             w.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
@@ -61,8 +65,8 @@ final class WindowController: NSObject, NSApplicationDelegate {
         let host = NSHostingView(
             rootView: PanelView(
                 s: session, snapshot: inspecting && CommandLine.arguments.contains("--save-panels"),
-                resize: { [weak self] height in
-                    DispatchQueue.main.async { self?.resize(height) }
+                resize: { [weak self] size in
+                    self?.scheduleResize(size)
                 }))
         host.sizingOptions = []
         w.contentView = host
@@ -74,15 +78,24 @@ final class WindowController: NSObject, NSApplicationDelegate {
                 ?? CGMainDisplayID()
         }
         session.preview = { [weak self] intent, scene in
-            if let intent, let scene { self?.avoid(intent, scene) }
+            if let intent, let scene {
+                self?.reviewRect = self?.targetRect(intent, scene)
+                self?.avoid(intent, scene)
+            } else {
+                self?.reviewRect = nil
+            }
             self?.overlay.preview(intent, scene)
         }
         session.annotate = { [weak self] intent, scene in
             guard let self else { return }
+            self.annotationRect = self.targetRect(intent, scene)
             self.avoid(intent, scene)
             self.overlay.add(intent, scene, self.session.ink)
         }
-        session.clearOverlay = { [weak self] in self?.overlay.clear() }
+        session.clearOverlay = { [weak self] in
+            self?.annotationRect = nil
+            self?.overlay.clear()
+        }
         session.prepare = { [weak self] intent, scene in
             guard let self, self.panel.isVisible else { throw CancellationError() }
             self.yieldFocus()
@@ -98,15 +111,22 @@ final class WindowController: NSObject, NSApplicationDelegate {
         guard let rect = screen?.visibleFrame else { return }
         panel.setFrameTopLeftPoint(NSPoint(x: (rect.midX - panel.frame.width / 2).rounded(), y: rect.maxY - 14))
     }
-    private func resize(_ height: CGFloat) {
-        let h = ceil(height)
-        guard h > 10, abs(panel.frame.height - h) > 0.1 else { return }
-        var frame = panel.frame
-        let minY = (panel.screen?.visibleFrame.minY ?? 0) + 4
-        frame.origin.y = max(minY, frame.maxY - h)
-        frame.size.height = h
-        panel.setFrame(frame, display: true)
-        panel.invalidateShadow()
+    private func scheduleResize(_ measured: CGSize) {
+        let size = CGSize(width: ceil(measured.width), height: ceil(measured.height))
+        guard size.width > 10, size.height > 10 else { return }
+        let queued = resizeRequest != nil
+        resizeRequest = size
+        guard !queued else { return }
+        DispatchQueue.main.async { [weak self] in
+            guard let self, let size = self.resizeRequest else { return }
+            self.resizeRequest = nil
+            guard self.panel.frame.size != size else { return }
+            let frame = PanelFrame.resized(self.panel.frame, to: size, in: self.panel.screen?.visibleFrame)
+            self.panel.setFrame(frame, display: true)
+            self.panel.invalidateShadow()
+            // A preview or mark may have been positioned while still compact.
+            if let rect = self.reviewRect ?? self.annotationRect { self.avoid(rect) }
+        }
     }
     private func targetRect(_ intent: Intent, _ scene: Scene) -> CGRect? {
         var rect = intent.start?.bounds
@@ -117,9 +137,10 @@ final class WindowController: NSObject, NSApplicationDelegate {
         return rect.map { Overlay.cocoa($0).insetBy(dx: -18, dy: -18) }
     }
     private func avoid(_ intent: Intent, _ scene: Scene) {
-        guard let rect = targetRect(intent, scene), panel.frame.intersects(rect),
-            let area = panel.screen?.visibleFrame
-        else { return }
+        if let rect = targetRect(intent, scene) { avoid(rect) }
+    }
+    private func avoid(_ rect: CGRect) {
+        guard panel.frame.intersects(rect), let area = panel.screen?.visibleFrame else { return }
         for y in [area.minY + 20, area.maxY - panel.frame.height - 20] {
             for x in [area.midX - panel.frame.width / 2, area.minX + 12, area.maxX - panel.frame.width - 12] {
                 let frame = CGRect(origin: CGPoint(x: x, y: y), size: panel.frame.size)
@@ -148,6 +169,7 @@ final class WindowController: NSObject, NSApplicationDelegate {
         session.stop(silent: true)
         session.clear()
         session.cloudOK = false
+        session.panelMode = .automatic
         session.drawer = .none
         session.message = ""
         panel.orderOut(nil)
@@ -284,6 +306,12 @@ final class WindowController: NSObject, NSApplicationDelegate {
                 self.session.beginHold()
                 return nil
             }
+            if self.panel.isKeyWindow, event.keyCode == kVK_ANSI_M,
+                event.modifierFlags.intersection(.deviceIndependentFlagsMask) == [.command, .shift]
+            {
+                if !event.isARepeat { self.session.togglePanelSize() }
+                return nil
+            }
             if event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command {
                 if event.keyCode == 12 {
                     self.quit()
@@ -319,8 +347,15 @@ final class WindowController: NSObject, NSApplicationDelegate {
             try await sleepMS(350)
             guard let view = panel.contentView else { throw DiveError("Missing panel.") }
             view.layoutSubtreeIfNeeded()
-            guard view.bounds.width == Theme.width, (130...650).contains(view.bounds.height),
-                !panel.isVisible
+            let expected: CGSize? =
+                switch name {
+                case "orb": CGSize(width: 56, height: 56)
+                case "compact-listening", "compact-thinking", "compact-working": CGSize(width: 282, height: 60)
+                default: nil
+                }
+            let full = view.bounds.width == Theme.width && (130...650).contains(view.bounds.height)
+            let matchesSize = expected.map { $0 == view.bounds.size } ?? full
+            guard matchesSize, !panel.isVisible
             else { throw DiveError("Unexpected panel size or visibility for \(name).") }
             guard let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else {
                 throw DiveError("Could not render.")
@@ -345,6 +380,11 @@ final class WindowController: NSObject, NSApplicationDelegate {
             try await capture("first-run")
             session.screenAccess = true
             try await capture("ready")
+            guard NSImage(systemSymbolName: "arrow.down.right.and.arrow.up.left", accessibilityDescription: nil) != nil
+            else { throw DiveError("Missing collapse symbol.") }
+            session.togglePanelSize()
+            try await capture("orb")
+            session.togglePanelSize()
             session.prompt = "Circle the File menu"
             try await capture("typing")
             session.prompt = String(repeating: "Find the notes from this week and summarize each one. ", count: 6)
@@ -352,7 +392,7 @@ final class WindowController: NSObject, NSApplicationDelegate {
             session.prompt = ""
             session.listening = true
             session.capture = true
-            session.transcript = "Show me where to star this note"
+            session.transcript = "Show me the Star"
             session.voice.meter.start()
             for (i, sample) in [
                 0.002, 0.006, 0.012, 0.04, 0.026, 0.003, 0.012, 0.17, 0.08, 0.022, 0.063, 0.04, 0.02, 0.007, 0.003,
@@ -360,9 +400,22 @@ final class WindowController: NSObject, NSApplicationDelegate {
             ].enumerated() {
                 session.voice.meter.record(Float(sample), at: Double(i))
             }
+            try await capture("compact-listening")
+            session.togglePanelSize()
+            session.transcript = "Show me where to star this note"
             try await capture("listening")
+            session.togglePanelSize()
+            session.transcript = ""
+            session.busy = true
+            session.message = "Reading the screen"
+            try await capture("compact-thinking")
+            session.performingStep = true
+            session.message = "Point to Star"
+            try await capture("compact-working")
             session.capture = false
-            session.mute()
+            session.stop(silent: true)
+            session.message = ""
+            session.panelMode = .automatic
             session.screenAccess = false
             session.drawer = .examples
             try await capture("examples")
@@ -385,6 +438,12 @@ final class WindowController: NSObject, NSApplicationDelegate {
             try await sleepMS(100)
             guard session.board.highlight?.start?.id == 3 else { throw DiveError("Practice annotation failed.") }
             try await capture("circle")
+            session.start("Draw an arrow from Title to Star")
+            for _ in 0..<90 where session.busy { try await sleepMS(30) }
+            guard session.board.highlight?.action == .arrow, session.board.highlight?.end != nil else {
+                throw DiveError("Practice arrow did not appear.")
+            }
+            try await capture("arrow")
             session.start("Wait then click Color")
             try await sleepMS(100)
             session.stop()
@@ -424,6 +483,8 @@ final class WindowController: NSObject, NSApplicationDelegate {
                 intent: Intent(
                     action: .type, text: "Sunday ideas", start: nil, end: nil, reason: "Enter the new heading."),
                 app: "Practice note")
+            session.togglePanelSize()
+            guard !session.folded else { throw DiveError("Review was hidden.") }
             try await capture("approval")
             session.pending = Approval(
                 intent: Intent(

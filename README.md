@@ -50,7 +50,16 @@ open dist/OpenSkydive.app
 
 ## Screenshots
 
-The panel follows your Mac’s appearance. It uses Liquid Glass on macOS 26 and a frosted background on earlier supported versions. Select any screenshot to see it full size.
+**Canopy** keeps the controls small while you work. Click the orb to expand it or press **Shift + Command + M** while the panel has focus. The microphone and display icons show what’s active. The square stops the session.
+
+<p align="center">
+  <img src="docs/previews/orb.png" width="10%" alt="Idle Canopy orb">
+  <img src="docs/previews/compact-listening.png" width="28%" alt="Listening to a request to show the Star button">
+  <img src="docs/previews/compact-thinking.png" width="28%" alt="Thinking while reading the screen">
+  <img src="docs/previews/compact-working.png" width="28%" alt="Working on a request to point to Star">
+</p>
+
+The panel follows your Mac’s appearance. It uses Liquid Glass on macOS 26 and a frosted background on earlier supported versions. Select a screenshot to enlarge it.
 
 <table>
   <tr>
@@ -66,16 +75,25 @@ The panel follows your Mac’s appearance. It uses Liquid Glass on macOS 26 and 
       <strong>Review an action</strong><br>
       <img src="docs/previews/review.png" alt="OpenSkydive asks to type “Sunday ideas” in the practice note, with Cancel and Allow once buttons">
       <br><br><strong>Live settings</strong><br>
-      <img src="docs/previews/live-settings.png" alt="Voice shortcuts and independent switches for screen preparation and local model warmup">
+      <img src="docs/previews/live-settings.png" alt="Live settings with Require Canopy, screen preparation and model warmup controls">
     </td>
   </tr>
 </table>
+
+Try `Circle Color` or `Draw an arrow from Title to Star` in **Practice**. The labels point to the controls without blocking clicks.
+
+<p align="center">
+  <img src="docs/previews/circle.png" width="49%" alt="A mint ring and callout identify the Color button on the practice note">
+  <img src="docs/previews/arrow.png" width="49%" alt="An arrow connects the practice note’s title to its Star button">
+</p>
 
 ## Try a voice command
 
 In **Practice**, focus the panel, hold **Control + Option + V**, wait for the mic indicator and say *“Click Star.”* Release the keys to finish. For continuous listening, press **Command + D**. Speaking again can interrupt a running task.
 
-**Settings → Live** lets OpenSkydive prepare the screen while you speak. This is off by default. When enabled, it can read labels and draft a first step locally. It waits for the full instruction, checks the screen again and applies your chosen approval mode.
+In a shared room, turn on **Settings → Live → Require “Canopy”** and say *“Canopy, click Star.”* The English [speech filter](docs/GUIDE.md#listening-and-interruptions) can still mistake conversation for commands. Anyone can say the name. You can always say *“stop”* without it.
+
+**Settings → Live** also lets OpenSkydive prepare the screen while you speak. This is off by default. When enabled, it can read labels and draft a first step locally. It waits for the full instruction, checks the screen again and applies your chosen approval mode.
 
 Stop listening and open **Activity** to see how long recognition, planning and approval took.
 

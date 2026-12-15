@@ -51,7 +51,8 @@ final class PracticeBoard: ObservableObject, Desktop {
             Target(id: 6, label: blue ? "Blue" : "Peach", bounds: CGRect(x: 145, y: 95, width: 80, height: 23)),
         ]
         if image {
-            let renderer = ImageRenderer(content: PracticeCanvas(board: self))
+            // Match the screen feed, which excludes our own annotations.
+            let renderer = ImageRenderer(content: PracticeCanvas(board: self, showAnnotations: false))
             renderer.scale = 2
             guard let cg = renderer.cgImage else { throw DiveError("Couldn’t render the practice board.") }
             scene.jpeg = try Pixels.jpeg(cg)
@@ -95,6 +96,7 @@ final class PracticeBoard: ObservableObject, Desktop {
 
 struct PracticeCanvas: View {
     @ObservedObject var board: PracticeBoard
+    var showAnnotations = true
     var body: some View {
         let color = board.blue ? Color(red: 0.73, green: 0.85, blue: 1) : Color(red: 1, green: 0.87, blue: 0.72)
         let ink = Color(red: 0.15, green: 0.13, blue: 0.18)
@@ -126,19 +128,12 @@ struct PracticeCanvas: View {
                 Label(board.starred ? "Starred" : "Unstarred", systemImage: board.starred ? "star.fill" : "star")
                 Text(board.blue ? "Blue" : "Peach")
             }.font(.system(size: 12, weight: .medium)).opacity(0.74).offset(x: 19, y: 99)
-            if let h = board.highlight, let t = h.start {
-                if let end = h.end {
-                    Path { p in
-                        p.move(to: t.center)
-                        p.addLine(to: end.center)
-                    }
-                    .stroke(Color.indigo, style: StrokeStyle(lineWidth: 3, lineCap: .round))
-                }
-                RoundedRectangle(cornerRadius: h.action == .box ? 5 : 20)
-                    .stroke(.indigo, lineWidth: 3).frame(
-                        width: max(22, t.bounds.width + 7), height: max(22, t.bounds.height + 7)
-                    )
-                    .position(t.center).allowsHitTesting(false)
+            if showAnnotations, let h = board.highlight {
+                let screen = CGRect(origin: .zero, size: PracticeBoard.size)
+                MarkLayer(
+                    marks: [Mark(intent: h, screen: screen, color: Theme.mint)],
+                    reserved: PracticeBoard.targets.map(\.bounds) + [CGRect(x: 18, y: 95, width: 207, height: 23)]
+                ).frame(width: screen.width, height: screen.height)
             }
             if let p = board.pointer {
                 Image(systemName: "cursorarrow").font(.system(size: 21, weight: .bold)).foregroundStyle(.indigo)

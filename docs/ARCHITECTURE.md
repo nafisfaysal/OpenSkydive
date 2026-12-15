@@ -2,6 +2,10 @@
 
 The executable is a Swift Package Manager target. AppKit hosts a nonactivating SwiftUI panel. The separate transparent overlay ignores mouse events.
 
+**Canopy.swift** uses the session’s listening, task and step states to switch between the full panel, an idle orb and a compact control. **WindowController.swift** resizes the actual panel around its top center and checks review targets again after resizing. The orb shares the existing microphone level history. It keeps a fixed hit area and stops animating when idle or when Reduce Motion is on.
+
+**AnnotationLayout.swift** translates global targets into local display coordinates. **Overlay.swift** draws rings, arrows and labels and looks for space around the active panel, the menu bar, the Dock and earlier marks. The practice note uses the same drawing code. Its planner receives the note without these marks.
+
 ## From request to action
 
 1. **Session.swift** owns the current request, settings, approval continuation, voice state and in-memory history. Each run has an identity. A replacement revokes the old identity and cancels outstanding work.
@@ -16,6 +20,8 @@ The executable is a Swift Package Manager target. AppKit hosts a nonactivating S
 **SpeechSource.swift** uses the installed locale with SpeechAnalyzer and SpeechTranscriber on macOS 26 when available. The fallback requires on-device recognition through SFSpeechRecognizer. One mic tap feeds a bounded queue. New results replace overlapping interim ranges. Cancelled recognizers lose their callbacks.
 
 **SpeechBoundary.swift** measures energy in 10 ms windows using a local noise estimate. It looks for 40 ms of sustained sound and 120 ms of trailing quiet. In continuous mode, quiet must reach 320 ms for a simple command, 480 ms for a chain, 650 ms for free-form speech or 950 ms for dictation. The words must also stabilize and reach a final recognition result. These are heuristic thresholds. A long pause or noise can still split a sentence. Hold release bypasses the silence wait and drains recognition.
+
+**SpeechIntent.swift** checks continuous speech locally, both as the words arrive and when recognition confirms the phrase. The optional Canopy prefix is stripped before command timing and planning. English phrases also pass through a rule-based request filter. An ignored revision discards the current draft. An earlier partial can already have started local preparation. Typing and hold to talk bypass this filter. The independent stop and interruption paths stay active.
 
 **LivePreparation.swift** can start local workers with synthetic examples. Optional display preparation keeps a ScreenCaptureKit feed open while listening. **DisplaySession.swift** shares local OCR only for the identical immutable frame. An observation keeps its own original image for target validation. A confirmed task can borrow the feed until it finishes.
 

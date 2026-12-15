@@ -231,20 +231,29 @@ struct Preferences: View {
 
     @ViewBuilder private var live: some View {
         group {
-            row("mic", "Hold to talk", detail: "Release to finish your request.") {
+            row("mic", "Hold to talk", detail: "Release to submit any request.") {
                 Text("⌃⌥V").font(Theme.shortcut).accessibilityLabel("Control Option V")
             }
             Divider().padding(.leading, 30)
-            row("waveform", "Continuous listening", detail: "Speak again to interrupt a task.") {
+            row("waveform", "Continuous listening", detail: "Any speech can interrupt a task.") {
                 Text("⌘D").font(Theme.shortcut).accessibilityLabel("Command D")
             }
-            caption("Use these shortcuts while the panel has focus.").padding(.leading, 30)
+            Divider().padding(.leading, 30)
+            row(
+                "person.wave.2", "Require “Canopy”",
+                detail: "While listening, say “Canopy, click Star”. No prefix needed for “stop” or “cancel”."
+            ) {
+                Toggle("Require Canopy for continuous listening", isOn: $s.requireCanopy)
+                    .labelsHidden().controlSize(.small)
+            }
+            caption("English speech filtering can miss requests. Hold to talk bypasses both filters.")
+                .padding(.leading, 30)
         }
         group {
             row(
                 "display", "Prepare the screen while I speak",
                 detail:
-                    "While the mic is on, a local model can read this display and draft a step. Requires Screen Recording outside Practice. Resets on launch."
+                    "Read this display while listening and draft steps locally. Requires Screen Recording outside Practice. Resets on launch."
             ) {
                 Toggle("Prepare the screen while I speak", isOn: $s.prepareWhileSpeaking)
                     .labelsHidden().controlSize(.small)
@@ -253,13 +262,13 @@ struct Preferences: View {
             row(
                 "bolt", "Warm up selected MLX models",
                 detail:
-                    "Loads installed Qwen or Dexter with sample data when listening starts. Uses memory and power. Only use a trusted installation."
+                    "Load Qwen or Dexter when listening starts. Uses memory and power. Only use a trusted installation."
             ) {
                 Toggle("Warm up selected MLX models", isOn: $s.warmModels)
                     .labelsHidden().controlSize(.small)
             }
         }
-        Label("Check Activity for timing after you stop listening.", systemImage: "timer")
+        Label("Voice shortcuts work while the panel has focus.", systemImage: "keyboard")
             .font(Theme.detail).foregroundStyle(Theme.dim).padding(.horizontal, 5)
     }
 

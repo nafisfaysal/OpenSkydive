@@ -64,7 +64,11 @@ struct SpeechBoundary {
 
     /// Silence is counted from PCM samples, never from a stalled transcript.
     /// These are adjustable heuristics, not semantic confidence scores.
-    static func delay(for text: String) -> TimeInterval? {
+    static func delay(for raw: String) -> TimeInterval? {
+        let text = SpeechIntent.afterAddress(raw.trimmed) ?? raw
+        // Let a standalone address resolve to an ignored turn instead of
+        // triggering the incomplete-command timeout.
+        if text.isEmpty && !raw.isEmpty { return 0.65 }
         let words = text.searchKey.split(separator: " ")
         guard let last = words.last else { return nil }
         let quoted = text.filter { "\"“”".contains($0) }.count

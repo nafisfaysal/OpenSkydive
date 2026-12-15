@@ -10,7 +10,7 @@ Run these commands from the repository root with Xcode 26 or later.
 
 The default suite checks parsing, Unicode input, cancellation, review, display coordinates, repeated actions, provider requests and malformed replies. Apple Vision reads a rendered practice note. Network provider tests use sample responses. Speech replay, timing and local model inference are opt-in. The default tests use synthetic audio blocks, mock recognition and fake display frames to exercise interruption, revised text, stale plans and capture shutdown.
 
-The app check renders the panel offscreen. It checks long instructions, mock voice levels, settings and approval prompts. It also renames and stars the practice note, circles a control and stops a queued click. It does not send desktop input, record the display or use a microphone.
+The app check renders the panel offscreen. It checks the idle orb, compact listening, thinking and working controls, long instructions, mock voice levels, settings and approval prompts. It also renames and stars the practice note, circles a control, draws an arrow and stops a queued click. It does not send desktop input, record the display or use a microphone.
 
 Use `./scripts/check-app.sh --dark` to check dark mode. Add `--save-panels` to save the app’s own views in the ignored `.build/ui-check` directory. Saved images use a solid background so you can inspect the layout without capturing the desktop behind the glass.
 
@@ -75,6 +75,8 @@ Use disposable data. Keep [Review](../SECURITY.md) enabled for input tests.
 
 | Test | Expected result |
 | --- | --- |
+| Collapse and expand with Shift + Command + M while the desktop panel has focus. | Your draft survives and the orb alone takes up space. Expanding near an edge keeps the controls on screen. |
+| In Practice, enable Require “Canopy” and listen continuously in English. Say “Click Star”, then “Canopy, click Star”. | Only the second request stars the note. “Stop” ends listening without the name. |
 | Enable Screen Recording. In Guide, ask to circle a visible label. | The marker appears on the selected display. Clicks pass through it. |
 | Enable Accessibility. In an empty TextEdit document, request a short phrase. | Cancel leaves the document alone. Allow once enters the phrase in the intended editor. |
 | Change windows while review is pending. | The step stops if the active process or the tracked window changes. |

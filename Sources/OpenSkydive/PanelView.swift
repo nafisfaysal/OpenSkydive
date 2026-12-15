@@ -3,13 +3,34 @@ import SwiftUI
 struct PanelView: View {
     @ObservedObject var s: Session
     var snapshot = false
-    var resize: (CGFloat) -> Void = { _ in }
+    var resize: (CGSize) -> Void = { _ in }
     @FocusState private var focused: Bool
     @Environment(\.colorScheme) private var appearance
     @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
+        Group {
+            if s.folded {
+                CanopyControl(s: s, snapshot: snapshot)
+            } else {
+                fullPanel
+            }
+        }
+        .font(Theme.body)
+        .tint(Theme.accent)
+        .fixedSize(horizontal: true, vertical: true)
+        .onGeometryChange(for: CGSize.self) {
+            $0.size
+        } action: {
+            resize($0)
+        }
+        .onChange(of: s.focusToken) { _, _ in focused = s.drawer == .none && !s.folded }
+        .onChange(of: s.busy) { _, busy in if busy { focused = false } }
+        .onChange(of: s.drawer) { _, drawer in focused = drawer == .none && !s.active }
+    }
+
+    private var fullPanel: some View {
         VStack(spacing: 14) {
             header
             switch s.drawer {
@@ -31,17 +52,6 @@ struct PanelView: View {
                         center: .topLeading, startRadius: 0, endRadius: 230))
         }
         .modifier(PanelSurface(snapshot: snapshot))
-        .font(Theme.body)
-        .tint(Theme.accent)
-        .fixedSize(horizontal: true, vertical: true)
-        .onGeometryChange(for: CGFloat.self) {
-            $0.size.height
-        } action: {
-            resize($0)
-        }
-        .onChange(of: s.focusToken) { _, _ in focused = s.drawer == .none }
-        .onChange(of: s.busy) { _, busy in if busy { focused = false } }
-        .onChange(of: s.drawer) { _, drawer in focused = drawer == .none && !s.active }
     }
 
     private var title: String {
@@ -56,18 +66,22 @@ struct PanelView: View {
     private var header: some View {
         HStack(spacing: 0) {
             if s.drawer == .none {
-                Image(nsImage: Theme.canopy)
-                    .resizable().interpolation(.high).scaledToFit()
-                    .frame(width: 32, height: 32)
-                    .overlay {
-                        RoundedRectangle(cornerRadius: 7.5, style: .continuous)
-                            .fill(
-                                LinearGradient(
-                                    colors: [.white.opacity(0.16), .clear, .clear],
-                                    startPoint: .top, endPoint: .bottom))
-                    }
-                    .shadow(color: .black.opacity(0.13), radius: 2, y: 1)
-                    .accessibilityHidden(true)
+                if s.active {
+                    CanopyOrb(meter: s.voice.meter, phase: s.phase).frame(width: 32, height: 32)
+                } else {
+                    Image(nsImage: Theme.canopy)
+                        .resizable().interpolation(.high).scaledToFit()
+                        .frame(width: 32, height: 32)
+                        .overlay {
+                            RoundedRectangle(cornerRadius: 7.5, style: .continuous)
+                                .fill(
+                                    LinearGradient(
+                                        colors: [.white.opacity(0.16), .clear, .clear],
+                                        startPoint: .top, endPoint: .bottom))
+                        }
+                        .shadow(color: .black.opacity(0.13), radius: 2, y: 1)
+                        .accessibilityHidden(true)
+                }
             } else {
                 GlyphButton("chevron.left", "Back to OpenSkydive") { s.drawer = .none }
             }
@@ -88,6 +102,12 @@ struct PanelView: View {
                 GlyphButton("clock.arrow.circlepath", "Activity") { s.show(.activity) }
                 GlyphButton("slider.horizontal.3", "Settings · ⌘,") { s.show(.settings) }
                 Divider().frame(height: 15).padding(.horizontal, 6)
+            }
+            if s.canFold {
+                GlyphButton("arrow.down.right.and.arrow.up.left", "Collapse to Canopy · ⇧⌘M") {
+                    focused = false
+                    s.togglePanelSize()
+                }
             }
             GlyphButton("xmark", "Hide OpenSkydive") { s.hidePanel() }
         }
@@ -138,6 +158,10 @@ struct PanelView: View {
         }
     }
 
+    private var listeningPrompt: String {
+        s.requireCanopy && !s.holding ? "Say “Canopy…”" : "Listening…"
+    }
+
     private var composer: some View {
         let input = !s.prompt.trimmed.isEmpty
         let live = s.listening || s.startingVoice
@@ -145,7 +169,7 @@ struct PanelView: View {
         return HStack(spacing: 10) {
             TextField(
                 "", text: $s.prompt,
-                prompt: Text(s.busy ? "Change direction…" : (live ? "Listening…" : "What would you like to do?"))
+                prompt: Text(s.busy ? "Change direction…" : (live ? listeningPrompt : "What would you like to do?"))
                     .foregroundColor(contrast == .increased ? Color.primary : Theme.dim), axis: .vertical
             )
             .font(.system(size: 18)).lineLimit(1...4).textFieldStyle(.plain)
