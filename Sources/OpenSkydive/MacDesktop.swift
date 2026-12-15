@@ -35,25 +35,34 @@ final class MacDesktop: Desktop {
     let practice = false
     static let eventTag: Int64 = 0x4F53_4449_5645
     let feed: ScreenFeed
+    private let ownsFeed: Bool
+    private var original: CGImage?
+    private var capturedPID: pid_t?
+    private var closed = false
     private var window: AXUIElement?
     private var field: AXUIElement?
     private var serial: UInt64 = 0
     var mark: (Intent, Scene) -> Void
     var prepare: (Intent, Scene) throws -> Void
     var streaming: () -> Void
-    private let source = CGEventSource(stateID: .privateState)
+    private lazy var source = CGEventSource(stateID: .privateState)
 
     init(
         display: CGDirectDisplayID, mark: @escaping (Intent, Scene) -> Void,
-        prepare: @escaping (Intent, Scene) throws -> Void, streaming: @escaping () -> Void
+        prepare: @escaping (Intent, Scene) throws -> Void, streaming: @escaping () -> Void,
+        session: DisplaySession? = nil
     ) {
-        self.feed = ScreenFeed(displayID: display)
+        self.ownsFeed = session == nil
+        self.feed = session?.sharedFeed(display: display) ?? ScreenFeed(displayID: display)
         self.mark = mark
         self.prepare = prepare
         self.streaming = streaming
     }
 
     func observe(labels: Bool, image: Bool) async throws -> Scene {
+        guard !closed else { throw CancellationError() }
+        original = nil
+        capturedPID = nil
         guard let app = NSWorkspace.shared.frontmostApplication else {
             throw DiveError("Select the app you want to work in.")
         }
@@ -65,16 +74,35 @@ final class MacDesktop: Desktop {
         (window, field) = try Focus.inspect(scene.pid)
         if labels || image {
             streaming()
-            (scene.targets, scene.jpeg, scene.previous) = try await feed.capture(labels: labels, image: image)
-            scene.cursor = CGEvent(source: nil)?.location
+            let observation = try await feed.capture(labels: labels, image: image, requireLatest: !ownsFeed)
             try validate(scene)
+            original = observation.original
+            capturedPID = scene.pid
+            scene.targets = observation.targets
+            scene.jpeg = observation.jpeg
+            scene.previous = observation.previous
+            scene.cursor = CGEvent(source: nil)?.location
         }
         return scene
     }
 
+    /// Only a still-open draft for the identical live observation can be
+    /// considered. Normal focus, target and review checks still apply.
+    func matches(_ other: MacDesktop) -> Bool {
+        func same(_ a: AXUIElement?, _ b: AXUIElement?) -> Bool {
+            guard let a, let b else { return a == nil && b == nil }
+            return CFEqual(a, b)
+        }
+        guard !closed, !other.closed, feed === other.feed,
+            let original, original === other.original,
+            let capturedPID, capturedPID == other.capturedPID
+        else { return false }
+        return same(window, other.window) && same(field, other.field) && feed.latestIs(original)
+    }
+
     private func validate(_ scene: Scene) throws {
         try Task.checkCancellation()
-        guard scene.serial == serial, feed.bounds == CGDisplayBounds(feed.displayID),
+        guard !closed, scene.serial == serial, feed.current,
             NSWorkspace.shared.frontmostApplication?.processIdentifier == scene.pid
         else {
             throw DiveError("The active app or display changed. Run the request again.")
@@ -107,7 +135,7 @@ final class MacDesktop: Desktop {
         try await travel(from: CGEvent(source: nil)?.location ?? p, to: p, drag: false, scene: scene, pace: pace)
         try validate(scene)
         if intent.action == .move { return }
-        try feed.validate([intent.start, intent.end].compactMap { $0 })
+        try feed.validate([intent.start, intent.end].compactMap { $0 }, original: original)
         if intent.action == .drag, let end = intent.end {
             try mouse(.leftMouseDown, p)
             defer { try? mouse(.leftMouseUp, CGEvent(source: nil)?.location ?? p) }
@@ -218,7 +246,7 @@ final class MacDesktop: Desktop {
         try Focus.ensureSame(window, now)
         if intent.action == .key || intent.action == .type { try Focus.ensureSame(field, focused) }
         let targets = [intent.start, intent.end].compactMap { $0 }
-        if !targets.isEmpty { try feed.validate(targets) }
+        if !targets.isEmpty { try feed.validate(targets, original: original) }
         try validate(scene)
         switch intent.action {
         case .click, .doubleClick, .rightClick, .move, .drag: try await button(intent, scene: scene, pace: pace)
@@ -237,7 +265,12 @@ final class MacDesktop: Desktop {
     }
 
     func close() {
+        closed = true
         serial += 1
-        feed.close()
+        original = nil
+        capturedPID = nil
+        window = nil
+        field = nil
+        if ownsFeed { feed.close() }
     }
 }

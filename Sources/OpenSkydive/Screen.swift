@@ -11,8 +11,9 @@ enum Pixels {
             width: v.width * b.width, height: v.height * b.height)
     }
 
-    static func read(_ image: CGImage, in bounds: CGRect) throws -> [Target] {
-        let ocr = VNRecognizeTextRequest()
+    static func read(
+        _ image: CGImage, in bounds: CGRect, request ocr: VNRecognizeTextRequest = VNRecognizeTextRequest()
+    ) throws -> [Target] {
         ocr.recognitionLevel = .fast
         ocr.usesLanguageCorrection = false
         ocr.minimumTextHeight = 0.006
@@ -83,11 +84,19 @@ private final class FrameInbox: NSObject, SCStreamOutput, SCStreamDelegate, @unc
             let info =
                 (CMSampleBufferGetSampleAttachmentsArray(sample, createIfNecessary: false)
                 as? [[SCStreamFrameInfo: Any]])?.first,
-            let raw = info[.status] as? Int, SCFrameStatus(rawValue: raw) == .complete,
-            let pixel = sample.imageBuffer
+            let raw = info[.status] as? Int, let status = SCFrameStatus(rawValue: raw)
         else { return }
+        // Only an idle frame explicitly means that the old pixels are current.
+        if status == .idle { return }
+        guard status == .complete, let pixel = sample.imageBuffer else {
+            invalidateFrame()
+            return
+        }
         let image = CIImage(cvPixelBuffer: pixel)
-        guard let cg = context.createCGImage(image, from: image.extent) else { return }
+        guard let cg = context.createCGImage(image, from: image.extent) else {
+            invalidateFrame()
+            return
+        }
         lock.withLock {
             if !ended {
                 let now = ProcessInfo.processInfo.systemUptime
@@ -97,21 +106,29 @@ private final class FrameInbox: NSObject, SCStreamOutput, SCStreamDelegate, @unc
             }
         }
     }
+    private func invalidateFrame() {
+        lock.withLock {
+            frame = nil
+            previous = nil
+        }
+    }
+
     func stream(_ stream: SCStream, didStopWithError error: Error) {
         lock.withLock {
             self.error = error
             frame = nil
+            previous = nil
         }
     }
-    func read() throws -> CGImage? {
+    /// Snapshot the pair together, even if a newer frame arrives while OCR is running.
+    func read() throws -> DisplayFrame? {
         try lock.withLock {
-            if let error { throw error }
             if ended { throw CancellationError() }
-            return frame
+            if let error { throw error }
+            guard let frame else { return nil }
+            let recent = ProcessInfo.processInfo.systemUptime - arrival < 0.4
+            return DisplayFrame(current: frame, previous: recent ? previous : nil)
         }
-    }
-    func earlier() -> CGImage? {
-        lock.withLock { ProcessInfo.processInfo.systemUptime - arrival < 0.4 ? previous : nil }
     }
     func clear() {
         lock.withLock {
@@ -123,19 +140,30 @@ private final class FrameInbox: NSObject, SCStreamOutput, SCStreamDelegate, @unc
 }
 
 @MainActor
-final class ScreenFeed {
+final class ScreenSource: DisplaySource {
     let displayID: CGDirectDisplayID
     let bounds: CGRect
     private let inbox = FrameInbox()
     private var stream: SCStream?
-    private(set) var original: CGImage?
+    private let pixelSize: CGSize
+    private var starting = false
+    var current: Bool {
+        CGDisplayIsActive(displayID) != 0 && CGDisplayBounds(displayID) == bounds
+            && Self.pixels(displayID) == pixelSize
+    }
+
+    private static func pixels(_ id: CGDirectDisplayID) -> CGSize {
+        guard let mode = CGDisplayCopyDisplayMode(id) else { return .zero }
+        return CGSize(width: mode.pixelWidth, height: mode.pixelHeight)
+    }
     private let queue = DispatchQueue(label: "org.openskydive.frames", qos: .userInitiated)
     init(displayID: CGDirectDisplayID) {
         self.displayID = displayID
         self.bounds = CGDisplayBounds(displayID)
+        self.pixelSize = Self.pixels(displayID)
     }
 
-    private func start() async throws {
+    func start() async throws {
         guard CGPreflightScreenCaptureAccess() else {
             throw DiveError("Enable Screen Recording in Settings, then reopen OpenSkydive to read this display.")
         }
@@ -160,50 +188,29 @@ final class ScreenFeed {
         let stream = SCStream(filter: filter, configuration: config, delegate: inbox)
         try stream.addStreamOutput(inbox, type: .screen, sampleHandlerQueue: queue)
         self.stream = stream
-        try await stream.startCapture()
-        if Task.isCancelled {
+        starting = true
+        defer { starting = false }
+        do {
+            try await stream.startCapture()
+        } catch {
+            self.stream = nil
+            try? await stream.stopCapture()
+            throw error
+        }
+        // close() may have run while ScreenCaptureKit was starting. Stop the
+        // actual stream once it exists, even after its owner has gone away.
+        if self.stream !== stream || Task.isCancelled {
+            self.stream = nil
             try? await stream.stopCapture()
             throw CancellationError()
         }
     }
 
-    func capture(labels: Bool, image: Bool) async throws -> ([Target], Data?, Data?) {
-        if stream == nil { try await start() }
-        for _ in 0..<90 {
-            try Task.checkCancellation()
-            if let current = try inbox.read() {
-                self.original = current
-                let bounds = bounds
-                let earlier = image ? inbox.earlier() : nil
-                let result = try await Task.detached(priority: .userInitiated) {
-                    let targets = labels ? try Pixels.read(current, in: bounds) : []
-                    let jpeg = image ? try Pixels.jpeg(current) : nil
-                    return (targets, jpeg, try earlier.map(Pixels.jpeg))
-                }.value
-                try Task.checkCancellation()
-                return result
-            }
-            try await sleepMS(40)
-        }
-        throw DiveError("No screen frame arrived. Check your Screen Recording permission.")
-    }
+    func read() throws -> DisplayFrame? { try inbox.read() }
 
-    func validate(_ targets: [Target]) throws {
-        guard bounds == CGDisplayBounds(displayID), let original, let current = try inbox.read() else {
-            throw DiveError("The display changed. Request the action again.")
-        }
-        for target in targets {
-            let a = Pixels.patch(original, around: target.center, in: bounds)
-            let b = Pixels.patch(current, around: target.center, in: bounds)
-            guard Pixels.unchanged(a, b) else {
-                throw DiveError("The target moved or changed. I stopped before clicking.")
-            }
-        }
-    }
     func close() {
         inbox.clear()
-        original = nil
-        if let stream { stream.stopCapture(completionHandler: { _ in }) }
+        if !starting, let stream { stream.stopCapture(completionHandler: { _ in }) }
         stream = nil
     }
 }

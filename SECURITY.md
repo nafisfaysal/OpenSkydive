@@ -14,14 +14,14 @@ OpenSkydive is an experimental desktop automation app. Any app with Accessibilit
 
 | Data | Handling |
 | --- | --- |
-| Display | ScreenCaptureKit receives frames for one display while a visual task is active, including time spent reviewing a proposal. Capture excludes this app. The core app does not intentionally save frames to disk. |
-| Voice | The mic is opt-in. Speech requests require on-device recognition. Dictated text becomes an ordinary instruction. Selecting an external planner can send that text. Stop or hide the panel to stop listening. |
+| Display | ScreenCaptureKit receives frames for one display while a visual task is active, including time spent reviewing a proposal. If you turn on **Settings → Live → Prepare the screen while I speak**, capture can also run between commands while the mic is on. The option resets on launch. Capture excludes this app. The core app does not intentionally save frames to disk. |
+| Voice | The mic is opt-in. Speech requests require on-device recognition. Interim text can be used to draft a step with an on-device planner if screen preparation is enabled. Only confirmed text becomes an ordinary instruction. Selecting an external planner can send that text. Stop or hide the panel to stop listening. |
 | Actions | Recent requests, steps and replies live in memory. Activity → Clear session discards the history. Switching between practice, desktop or planners also clears context. Custom instructions, locale, motion speed, shortcut, model names and annotation color use local app preferences. Keep secrets out of them. |
-| Apple and MLX | Apple receives extracted labels through the system's on-device model API. Qwen processes text locally. Dexter processes images and a target locally. The Python helpers are separate, unsandboxed processes. Run them only from a trusted checkout. Both start on demand and exit on idle or quit. |
+| Apple and MLX | Apple receives extracted labels through the system's on-device model API. Qwen processes text locally. Dexter processes images and a target locally. The Python helpers are separate, unsandboxed processes. Run them only from a trusted checkout. Selected workers can warm up with synthetic inputs when listening starts and receive periodic status requests while listening. Workers exit after three idle minutes or on quit. The Qwen prefix cache accepts only built-in instructions with empty preferences. |
 | Ollama | Requests go to port 11434 on this Mac with the selected model name. A local server can log or forward requests. Verify the server and model before enabling it. |
 | OpenAI | Requires selection, a key and the sharing toggle. Requests include a screenshot, labels, task context and preferences. The app sets `store` to false and rejects redirects. See the [API data controls](https://developers.openai.com/api/docs/guides/your-data) for provider-side handling. The app does not write the key to its settings. Use Forget key or quit to clear the in-app copy. |
 
-The app has no telemetry service. Debugging tools, system crash reports, swap, provider processes and the OS are outside its data-retention controls. The practice UI check saves images of its own panel only when you pass `--save-panels`. Do not include private data when running tests or sharing issues.
+The timing report contains durations and execution flags. It is held in memory alongside your separate activity history. The app has no telemetry service. Debugging tools, system crash reports, swap, provider processes and the OS are outside its data-retention controls. The practice UI check saves images of its own panel only when you pass `--save-panels`. Do not include private data when running tests or sharing issues.
 
 ## Revoking access
 

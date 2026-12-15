@@ -17,6 +17,8 @@ final class WindowController: NSObject, NSApplicationDelegate {
     private var global: Any?
     private var monitoring: AnyCancellable?
     private var local: Any?
+    private var holdKeyDown = false
+    private var observers = Set<AnyCancellable>()
     private var lastEscape = -10.0
     private var hotKey: EventHotKeyRef?
     private var handler: EventHandlerRef?
@@ -241,9 +243,42 @@ final class WindowController: NSObject, NSApplicationDelegate {
         monitoring = session.$busy.combineLatest(session.$listening, session.$practice)
             .map { ($0 || $1) && !$2 }.removeDuplicates()
             .sink { [weak self] enabled in self?.watchForTakeover(enabled) }
-        local = NSEvent.addLocalMonitorForEvents(matching: [.keyDown]) { [weak self] event in
+        let workspace = NSWorkspace.shared.notificationCenter
+        for event in [NSWorkspace.screensDidSleepNotification, NSWorkspace.sessionDidResignActiveNotification] {
+            workspace.publisher(for: event).receive(on: DispatchQueue.main)
+                .sink { [weak self] _ in self?.session.stop(silent: true) }.store(in: &observers)
+        }
+        let center = NotificationCenter.default
+        Publishers.Merge3(
+            workspace.publisher(for: NSWorkspace.didActivateApplicationNotification),
+            center.publisher(for: NSApplication.didChangeScreenParametersNotification),
+            center.publisher(for: NSWindow.didChangeScreenNotification, object: panel)
+        ).receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in self?.session.screenContextChanged() }.store(in: &observers)
+        center.publisher(for: NSWindow.didResignKeyNotification, object: panel)
+            .sink { [weak self] _ in
+                guard let self, self.holdKeyDown else { return }
+                self.holdKeyDown = false
+                if self.session.holding { self.session.stop(silent: true) }
+            }.store(in: &observers)
+        local = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .keyUp]) { [weak self] event in
             guard let self, self.panel.isVisible else { return event }
+            if event.keyCode == kVK_ANSI_V && self.holdKeyDown {
+                if event.type == .keyUp {
+                    self.holdKeyDown = false
+                    self.session.endHold()
+                }
+                return nil
+            }
+            guard event.type == .keyDown else { return event }
             if self.escape(event) { return nil }
+            if self.panel.isKeyWindow, event.keyCode == kVK_ANSI_V, !event.isARepeat,
+                event.modifierFlags.intersection([.command, .control, .option, .shift]) == [.control, .option]
+            {
+                self.holdKeyDown = true
+                self.session.beginHold()
+                return nil
+            }
             if event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command {
                 if event.keyCode == 12 {
                     self.quit()
@@ -307,6 +342,12 @@ final class WindowController: NSObject, NSApplicationDelegate {
                 throw DiveError("Practice flow did not finish: \(session.message)")
             }
             try await capture("result")
+            guard session.lastTiming?.steps.count == 3, session.lastTiming?.performed != nil else {
+                throw DiveError("Practice timing was missing.")
+            }
+            session.drawer = .activity
+            try await capture("timing")
+            session.drawer = .none
             session.start("Circle Color")
             try await sleepMS(100)
             guard session.board.highlight?.start?.id == 3 else { throw DiveError("Practice annotation failed.") }
@@ -335,6 +376,8 @@ final class WindowController: NSObject, NSApplicationDelegate {
             session.switchTarget()
             session.drawer = .settings
             try await capture("settings")
+            session.tab = .live
+            try await capture("live")
             session.tab = .engine
             try await capture("model")
             session.engine = .openAI

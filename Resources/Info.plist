@@ -16,7 +16,7 @@
   <key>NSHighResolutionCapable</key><true/>
   <key>NSMicrophoneUsageDescription</key><string>OpenSkydive listens only when you turn on voice control. Audio is transcribed on this Mac.</string>
   <key>NSSpeechRecognitionUsageDescription</key><string>Turn your voice into task instructions using on-device speech recognition.</string>
-  <key>NSScreenCaptureUsageDescription</key><string>Read visible labels and locate controls while you run a task.</string>
+  <key>NSScreenCaptureUsageDescription</key><string>Read visible labels during a task or while listening if you enable screen preparation in Live settings.</string>
   <key>NSAccessibilityUsageDescription</key><string>Control your pointer and keyboard for tasks you request.</string>
   <key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict>
 </dict>

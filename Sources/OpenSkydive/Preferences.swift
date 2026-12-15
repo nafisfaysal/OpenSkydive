@@ -10,6 +10,7 @@ struct Preferences: View {
             switch s.tab {
             case .access: access
             case .engine: model
+            case .live: live
             case .general: general
             }
             Divider()
@@ -145,6 +146,29 @@ struct Preferences: View {
             Text("Saved on this Mac. Do not include secrets. Changing providers clears the conversation.").font(
                 .system(size: 12))
         }.foregroundStyle(Theme.dim).textFieldStyle(.roundedBorder).fixedSize(horizontal: false, vertical: true)
+    }
+    private var live: some View {
+        VStack(alignment: .leading, spacing: 13) {
+            Label("Speak an instruction", systemImage: "waveform").font(Theme.heading)
+            Text(
+                "With this panel focused, hold ⌃⌥V and release to finish. For continuous listening, press ⌘D. Start speaking again to interrupt a task."
+            )
+            .foregroundStyle(Theme.dim)
+            Divider()
+            Toggle("Prepare the screen while I speak", isOn: $s.prepareWhileSpeaking)
+            Text(
+                "While the mic is on, OpenSkydive can read this display and draft a step with a local model. Screen Recording access is required outside Practice. This option resets on launch."
+            )
+            .foregroundStyle(Theme.dim)
+            Toggle("Warm up selected MLX models", isOn: $s.warmModels)
+            Text(
+                "Loads installed Qwen or Dexter with sample data when listening starts. This uses memory and power. Only use a trusted installation."
+            )
+            .foregroundStyle(Theme.dim)
+            Divider()
+            Label("See timing in Activity after you stop listening.", systemImage: "timer")
+                .font(Theme.detail).foregroundStyle(Theme.mint)
+        }.toggleStyle(.switch).controlSize(.small).fixedSize(horizontal: false, vertical: true)
     }
     private var general: some View {
         VStack(alignment: .leading, spacing: 14) {

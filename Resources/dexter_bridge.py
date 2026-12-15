@@ -17,9 +17,9 @@ REVISION = "145b45ae6225c1623f0da38c93705b7cb0a6a4c6"
 os.environ.update(HF_HUB_OFFLINE="1", HF_HUB_DISABLE_TELEMETRY="1", TOKENIZERS_PARALLELISM="false",
                   TRANSFORMERS_OFFLINE="1", DO_NOT_TRACK="1")
 from PIL import Image, ImageOps
-from dexter_server.config import CAPTURE_SIZES
+from dexter_server.config import CAPTURE_SIZES, PROBE_INSTRUCTION, PROMPT_DEVICE
 from dexter_server.server import load_runner
-from dexter_server.session import ConnectionState, JpegFrame, Observation
+from dexter_server.session import ConnectionState, JpegFrame, Observation, build_probe
 from dexter_model.episode import format_task_prompt
 
 
@@ -106,10 +106,21 @@ def main():
     wire = sys.stdout
     with contextlib.redirect_stdout(sys.stderr):
         runner = load(Path(sys.argv[1]).resolve())
+        ready = False
         for line in sys.stdin.buffer:
             try:
                 payload = json.loads(line)
-                reply = locate(runner, payload)
+                if payload == {"op": "warm"}:
+                    if not ready:
+                        # Exercise one forward pass using only a locally generated blank frame.
+                        size = (1280, 800)
+                        frame, _ = prepare(Image.new("RGB", size), size)
+                        prompt = format_task_prompt(PROBE_INSTRUCTION, PROMPT_DEVICE, *size)
+                        runner.run(build_probe(runner.checkpoint, prompt, frame))
+                    reply = {"ready": True}
+                else:
+                    reply = locate(runner, payload)
+                ready = True
             except Exception:
                 reply = dict(error="inference")
             finally:

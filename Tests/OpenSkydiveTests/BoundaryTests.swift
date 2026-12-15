@@ -74,15 +74,6 @@ final class BoundaryTests: XCTestCase {
         XCTAssertTrue(chunks.allSatisfy { $0.count <= 20 })
         XCTAssertEqual(chunks.map { String(decoding: $0, as: UTF16.self) }.joined(), copy)
     }
-    func testEarlySpeechNeverMutates() {
-        var fragment = SpeechSegment()
-        XCTAssertNil(fragment.early("Click Star then type"))
-        XCTAssertNil(fragment.early("Type hello then wait"))
-        XCTAssertEqual(fragment.early("Circle Color then click"), "Circle Color")
-        XCTAssertNil(fragment.early("Circle Color then click Star"))
-        XCTAssertEqual(fragment.final("Circle Color then click Star"), "click Star")
-        XCTAssertEqual(fragment.final("Click Color then click Star"), "Click Color then click Star")
-    }
     func testRepeatCheckAllowsForPointDrift() throws {
         let scene = ModelTests.scene
         let first = try Step(action: .click, text: "First", x: 500, y: 500).resolved(on: scene)

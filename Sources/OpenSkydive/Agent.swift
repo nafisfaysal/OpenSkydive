@@ -20,7 +20,14 @@ struct Agent {
     var willPerform: (Intent) -> Void = { _ in }
     var recorded: (String) -> Void = { _ in }
 
+    var timing: LatencyTrace? = nil
+    var draft: LocalDraft? = nil
+
     func run(goal: String, previous: [String], options: Options, skip: Int = 0) async throws -> String {
+        defer {
+            draft?.discard()
+            desktop.close()
+        }
         guard !goal.trimmed.isEmpty, goal.count <= 1400 else {
             throw DiveError("Enter a request of up to 1,400 characters.")
         }
@@ -31,24 +38,31 @@ struct Agent {
         var actions = [String]()
         var last: Intent?
         var repetitions = 0
-        defer { desktop.close() }
         for index in 0..<limit {
             try Task.checkCancellation()
             let next = direct?[index]
             progress(next == nil ? "Reading the screen" : "Step \(index + 1) of \(direct?.count ?? 1)")
+            timing?.enter(.observe)
             let scene = try await desktop.observe(
                 labels: next?.needsLabels ?? true,
                 image: (next == nil && options.engine.vision) || (options.dexter && (next?.needsLabels ?? true)))
             try Task.checkCancellation()
             try Safety.check(scene)
+            timing?.enter(.plan)
             var step: Step
             if let next {
                 step = options.dexter && next.needsLabels ? next.step : try next.resolve(scene)
             } else {
                 progress("Planning step \(index + 1) · \(options.engine.rawValue)")
-                step = try await planner.next(
-                    Request(goal: goal, history: previous + actions, scene: scene, options: options, completed: actions)
-                )
+                let request = Request(
+                    goal: goal, history: previous + actions, scene: scene, options: options, completed: actions)
+                if index == 0, let prepared = try await draft?.consume(request, on: desktop) {
+                    step = prepared
+                    timing?.reused()
+                } else {
+                    try Task.checkCancellation()
+                    step = try await planner.next(request)
+                }
             }
             try Task.checkCancellation()
             if step.action.terminal {
@@ -56,6 +70,7 @@ struct Agent {
                 return String(step.text.trimmed.prefix(1600))
             }
             if options.dexter && step.action.targeted {
+                timing?.enter(.target)
                 do { step = try await locate(step, direct: next, on: scene, using: targeting) } catch let failure
                     as DiveError
                 {
@@ -80,16 +95,21 @@ struct Agent {
                 repetitions = 0
             }
             last = intent
+            if intent.action != .wait { timing?.proposed() }
             if !desktop.practice && Safety.needsReview(intent, mode: options.mode, direct: direct != nil) {
+                timing?.enter(.review)
                 try await review(intent, scene)
             }
             try Task.checkCancellation()
+            timing?.enter(.perform)
             progress(intent.summary)
             willPerform(intent)
             if intent.action == .wait {
                 try await sleepMS(900)
             } else {
+                timing?.dispatched()
                 try await desktop.perform(intent, on: scene, pace: options.pace)
+                timing?.performed()
             }
             try Task.checkCancellation()
             let entry = String(intent.summary.prefix(240))
@@ -103,6 +123,7 @@ struct Agent {
             } else if intent.action.marker {
                 return !intent.text.isEmpty ? intent.text : (!intent.reason.isEmpty ? intent.reason : entry)
             }
+            timing?.enter(.settle)
             try await sleepMS(options.pace.settle)
         }
         return "Stopped at your \(limit)-step limit. Check the result before continuing."

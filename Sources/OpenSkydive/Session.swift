@@ -7,6 +7,7 @@ enum Drawer { case none, settings, activity, examples }
 enum Preference: String, CaseIterable {
     case access = "Access"
     case engine = "Model"
+    case live = "Live"
     case general = "General"
 }
 enum Shortcut: String, CaseIterable {
@@ -41,6 +42,12 @@ final class Session: ObservableObject {
     @Published var listening = false
     @Published var startingVoice = false
     @Published var transcript = ""
+    @Published var prepareWhileSpeaking = false
+    @Published var warmModels = true
+    @Published private(set) var holding = false
+    @Published private(set) var liveScreen = false
+    @Published private(set) var lastTiming: LatencyReport?
+    @Published private(set) var lastInterruption: TimeInterval?
     @Published var capture = false
     @Published var marks = false
     @Published var pending: Approval?
@@ -112,15 +119,20 @@ final class Session: ObservableObject {
     private var context: [String] = []
     private var goal = ""
     private var completedSteps = 0
-    private var voiceFollowup: String?
-    private var isPreview = false
+    private var live: LivePreparation?
+    private var activeScreen: DisplaySession?
+    private var activeDraft: LocalDraft?
+    private var timing: LatencyTrace?
+    private var voiceEnd: TimeInterval?
+    private var holdLimit: Task<Void, Never>?
     private var dispatching = false
 
     var active: Bool { busy || listening || startingVoice }
     var status: String {
-        if pending != nil { return "Review action" }
+        if listening && (capture || liveScreen) { return "Mic + screen" }
+        if pending != nil && !listening { return capture ? "Review · screen" : "Review action" }
         if startingVoice { return "Starting mic" }
-        if listening { return "Listening" }
+        if listening { return holding ? "Hold to talk" : "Listening" }
         if capture { return "Viewing display" }
         if busy { return "Working" }
         if practice { return useDexter ? "Practice · Dexter" : "Practice" }
@@ -132,27 +144,74 @@ final class Session: ObservableObject {
     }
 
     init() {
-        voice.onText = { [weak self] value in self?.transcript = value }
-        voice.onPhrase = { [weak self] value, early in
-            guard let self else { return }
-            if early && self.busy { return }
-            if !early && self.busy && self.isPreview {
-                self.voiceFollowup = value
-                return
+        voice.onSpeechBegan = { [weak self] in
+            guard let self, self.listening else { return }
+            self.voiceEnd = nil
+            if self.busy {
+                self.cancelWork(interruptAt: self.voice.onsetTime)
+                self.say("Paused for your next instruction.")
             }
-            self.start(value, early: early)
+        }
+        voice.onSpeechEnded = { [weak self] in
+            guard let self, self.listening else { return }
+            self.voiceEnd = self.voice.lastVoiceActivity
+            self.prepareFragment()
+        }
+        voice.onText = { [weak self] value in
+            guard let self, self.listening else { return }
+            if !value.isEmpty && self.busy {
+                self.cancelWork(interruptAt: self.voice.onsetTime)
+            }
+            self.transcript = value
+            self.prepareFragment()
+        }
+        voice.onPhrase = { [weak self] value, early in
+            guard let self, self.listening, !early else { return }
+            let end = self.voiceEnd
+            self.voiceEnd = nil
+            self.start(value, spoken: true, end: end)
         }
         voice.onStop = { [weak self] in self?.stop() }
         voice.onError = { [weak self] error in
-            self?.mute()
-            if self?.busy != true { self?.say(error, failure: true) }
+            self?.stop(silent: true)
+            self?.say(error, failure: true)
         }
+        voice.onHoldFinished = { [weak self] in self?.mute() }
         voice.onReady = { [weak self] in
-            self?.startingVoice = false
-            self?.listening = true
-            self?.refresh()
+            guard let self else { return }
+            self.startingVoice = false
+            self.listening = true
+            self.refresh()
+            let withScreen = self.prepareWhileSpeaking && !self.practice && self.screenAccess
+            let prep = LivePreparation(
+                display: self.display(), practice: self.practice ? self.board : nil,
+                screen: withScreen ? DisplaySession() : nil)
+            self.live = prep
+            self.liveScreen = withScreen
+            prep.onUnavailable = { [weak self, weak prep] in
+                guard let self, self.live === prep else { return }
+                self.liveScreen = false
+                self.say("Live preview paused. I’ll check the screen when you finish.")
+            }
+            prep.begin(warm: self.warmModels, engine: self.engine, dexter: self.useDexter)
         }
         refresh()
+    }
+
+    private func prepareFragment() {
+        guard prepareWhileSpeaking, !transcript.isEmpty else { return }
+        var local = options
+        local.apiKey = ""
+        // Restarting an interrupted MLX worker costs more than a prediction.
+        // Prepare OCR as words arrive, and wait for an acoustic pause to start Qwen.
+        live?.update(transcript, history: context, options: local, allowPlan: engine != .qwen || voiceEnd != nil)
+    }
+
+    private var options: Options {
+        Options(
+            engine: engine, model: engine == .openAI ? openAI : ollama,
+            apiKey: engine == .openAI ? apiKey : "", mode: mode, pace: pace, instructions: instructions,
+            limit: limit, dexter: useDexter)
     }
 
     func refresh() {
@@ -183,17 +242,47 @@ final class Session: ObservableObject {
             mute()
             return
         }
+        beginVoice(hold: false)
+    }
+    func beginHold() {
+        guard !listening, !startingVoice, !holding else { return }
+        beginVoice(hold: true)
+        holdLimit = Task { [weak self] in
+            try? await sleepMS(60000)
+            guard !Task.isCancelled, let self, self.holding else { return }
+            self.stop()
+        }
+    }
+    private func beginVoice(hold: Bool) {
+        if busy { cancelWork(interruptAt: ProcessInfo.processInfo.systemUptime) }
         drawer = .none
+        holding = hold
         startingVoice = true
         voice.locale = locale
-        voice.start()
+        voice.start(holdToTalk: hold)
+    }
+    func endHold() {
+        guard holding else { return }
+        voice.finishHold()
     }
     func mute() {
         voice.stop()
+        holdLimit?.cancel()
+        holdLimit = nil
+        holding = false
         listening = false
         startingVoice = false
         transcript = ""
-        voiceFollowup = nil
+        voiceEnd = nil
+        if activeScreen?.active == true { capture = true }
+        live?.end(borrowed: activeScreen, completing: busy)
+        live = nil
+        liveScreen = false
+    }
+    func screenContextChanged() {
+        guard liveScreen || activeScreen != nil else { return }
+        stop(silent: true)
+        say("Live session stopped because the app or display changed.")
     }
     func clear() {
         clearOverlay()
@@ -205,6 +294,8 @@ final class Session: ObservableObject {
         clear()
         context = []
         activity = []
+        lastTiming = nil
+        lastInterruption = nil
         prompt = ""
         message = ""
         error = false
@@ -248,24 +339,35 @@ final class Session: ObservableObject {
         context = Array(context.suffix(12))
     }
 
-    private func cancelWork() {
+    private func releaseRun(interrupted: Bool) {
+        if let timing { lastTiming = timing.finish(interrupted: interrupted) }
+        timing = nil
+        activeDraft?.discard()
+        activeDraft = nil
+        if let activeScreen, activeScreen !== live?.screen { activeScreen.close() }
+        activeScreen = nil
+        activeDesktop = nil
+        capture = false
+        dispatching = false
+        busy = false
+        task = nil
+    }
+
+    private func cancelWork(interruptAt: TimeInterval? = nil) {
         token = UUID()
         task?.cancel()
-        task = nil
         activeDesktop?.close()
-        activeDesktop = nil
         let saved = permission
         pending = nil
         permission = nil
         saved?.resume(throwing: CancellationError())
+        if let interruptAt, busy { lastInterruption = max(0, ProcessInfo.processInfo.systemUptime - interruptAt) }
         preview(nil, nil)
-        busy = false
-        capture = false
+        releaseRun(interrupted: true)
         canResume = false
-        dispatching = false
     }
     func stop(silent: Bool = false) {
-        cancelWork()
+        cancelWork(interruptAt: ProcessInfo.processInfo.systemUptime)
         mute()
         if !silent {
             say("Stopped. You’re in control.")
@@ -275,7 +377,7 @@ final class Session: ObservableObject {
     func takeover() {
         guard busy, !practice, pending == nil else { return }
         let interrupted = dispatching
-        cancelWork()
+        cancelWork(interruptAt: ProcessInfo.processInfo.systemUptime)
         mute()
         canResume = !interrupted
         say(
@@ -300,22 +402,25 @@ final class Session: ObservableObject {
         let text = prompt.trimmed
         guard !text.isEmpty else { return }
         prompt = ""
-        if listening || startingVoice { mute() }
         start(text)
     }
-    func start(_ text: String, resuming: Bool = false, early: Bool = false) {
+    func start(_ text: String, resuming: Bool = false, spoken: Bool = false, end: TimeInterval? = nil) {
+        let trace = LatencyTrace(practice: practice, voiceEnd: end)
+        if !spoken && (listening || startingVoice) { stop(silent: true) }
         if ["stop", "cancel", "stop now"].contains(text.searchKey) {
             stop()
             return
         }
         if ["clear", "clear marks", "clear annotations", "clear drawings"].contains(text.searchKey) {
             cancelWork()
+            live?.discardTurn()
             clear()
             say("Cleared annotations.")
             return
         }
         cancelWork()
         if engine == .openAI && Command.parse(text) == nil && (!cloudOK || apiKey.trimmed.isEmpty) {
+            mute()
             tab = .engine
             drawer = .settings
             prompt = text
@@ -328,13 +433,13 @@ final class Session: ObservableObject {
         }
         let offset = completedSteps
         let run = token
-        isPreview = early
-        voiceFollowup = nil
+        timing = trace
+        let draft = live?.takeDraft(for: text)
+        activeDraft = draft
+        let needsScreen = Command.parse(text)?.contains(where: { $0.needsLabels }) ?? true
+        activeScreen = needsScreen ? live?.screen : nil
         let past = context
-        let config = Options(
-            engine: engine, model: engine == .openAI ? openAI : ollama,
-            apiKey: engine == .openAI ? apiKey : "", mode: mode, pace: pace, instructions: instructions, limit: limit,
-            dexter: useDexter)
+        let config = options
         drawer = .none
         log("person.fill", text)
         remember("User: " + text)
@@ -347,7 +452,8 @@ final class Session: ObservableObject {
                 mark: { [weak self] intent, scene in
                     self?.annotate(intent, scene)
                     self?.marks = intent.action != .clear
-                }, prepare: prepare, streaming: { [weak self] in if self?.token == run { self?.capture = true } })
+                }, prepare: prepare, streaming: { [weak self] in if self?.token == run { self?.capture = true } },
+                session: activeScreen)
         activeDesktop = desktop
         busy = true
         let agent = Agent(
@@ -373,7 +479,7 @@ final class Session: ObservableObject {
                 self.completedSteps += 1
                 self.log("checkmark", entry)
                 self.remember("Performed: " + entry)
-            })
+            }, timing: trace, draft: draft)
         task = Task { [weak self] in
             do {
                 let reply = try await agent.run(goal: text, previous: past, options: config, skip: offset)
@@ -388,14 +494,7 @@ final class Session: ObservableObject {
                 self.log("exclamationmark.triangle", error.localizedDescription)
             }
             guard let self, self.token == run else { return }
-            self.busy = false
-            self.capture = false
-            self.activeDesktop = nil
-            self.task = nil
-            if let next = self.voiceFollowup {
-                self.voiceFollowup = nil
-                self.start(next)
-            }
+            self.releaseRun(interrupted: false)
         }
     }
 }

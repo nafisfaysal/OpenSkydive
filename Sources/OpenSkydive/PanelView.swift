@@ -104,13 +104,14 @@ struct PanelView: View {
                 .frame(width: 25, height: 25).foregroundStyle(Theme.mint).accessibilityHidden(true)
             Text("OpenSkydive").font(Theme.wordmark).tracking(-0.2)
             HStack(spacing: 5) {
-                if s.busy && s.pending == nil {
+                if s.busy && s.pending == nil && !s.listening && !s.capture {
                     ProgressView().controlSize(.mini)
                 } else {
-                    Circle().fill(s.listening || s.capture || s.startingVoice ? Theme.red : Theme.mint).frame(
-                        width: 6, height: 6)
+                    Circle().fill(s.listening || s.capture || s.liveScreen || s.startingVoice ? Theme.red : Theme.mint)
+                        .frame(
+                            width: 6, height: 6)
                 }
-                Text(s.status).font(Theme.detail).lineLimit(1)
+                Text(s.status).font(Theme.detail).lineLimit(1).help(s.listening ? s.voice.backendName : s.status)
             }.foregroundStyle(Theme.dim).padding(.leading, 4)
             Spacer(minLength: 0)
             if s.active {
@@ -234,7 +235,7 @@ struct PanelView: View {
             }
             .accessibilityLabel("Instruction")
             GlyphButton(
-                s.listening || s.startingVoice ? "waveform" : "mic.fill", "Toggle voice input · ⌘D",
+                s.listening || s.startingVoice ? "waveform" : "mic.fill", "Toggle mic · ⌘D     Hold to talk · ⌃⌥V",
                 active: s.listening || s.startingVoice
             ) {
                 focused = false
@@ -307,6 +308,23 @@ struct PanelView: View {
             } else {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 13) {
+                        if let timing = s.lastTiming {
+                            VStack(alignment: .leading, spacing: 6) {
+                                Label(
+                                    timing.practice ? "Latest timing · Practice" : "Latest timing · Mac",
+                                    systemImage: "timer"
+                                ).foregroundStyle(Theme.mint).font(Theme.control)
+                                Text(timing.lines.joined(separator: "\n"))
+                                    .monospacedDigit().textSelection(.enabled).lineSpacing(3)
+                                if let interruption = s.lastInterruption {
+                                    Text("Last interruption → cancelled   " + LatencyReport.ms(interruption))
+                                        .monospacedDigit()
+                                }
+                                Text("Dispatch starts an action. The app may update later.").foregroundStyle(Theme.dim)
+                            }.font(Theme.detail).fixedSize(horizontal: false, vertical: true)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(12).background(Theme.well, in: RoundedRectangle(cornerRadius: 12))
+                        }
                         ForEach(s.activity.reversed()) { row in
                             HStack(alignment: .top, spacing: 9) {
                                 Image(systemName: row.symbol).foregroundStyle(Theme.mint).frame(width: 18)
@@ -344,8 +362,9 @@ struct PanelView: View {
                 "Guide draws or explains. Review asks before every input. Assist allows basic navigation. Use “then” to chain commands and quotes for literal text."
             )
             .fixedSize(horizontal: false, vertical: true).foregroundStyle(Theme.dim)
-            Text("\(s.shortcut.rawValue)  Show or hide     ·     ⌘D  Mic     ·     Esc twice  Stop").font(
-                .system(size: 12, weight: .medium))
+            Text("\(s.shortcut.rawValue)  Panel    ·    ⌘D  Mic    ·    ⌃⌥V  Hold to talk    ·    Esc twice  Stop")
+                .font(
+                    .system(size: 12, weight: .medium))
         }.padding(.vertical, 4)
     }
 }

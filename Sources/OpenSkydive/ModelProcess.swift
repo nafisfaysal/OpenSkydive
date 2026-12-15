@@ -44,8 +44,7 @@ final class ModelProcess: @unchecked Sendable {
     private var child: Process?
     private var writer: FileHandle?
     private var reader: FileHandle?
-    private var current: UUID?
-    private var cancelled: Set<UUID> = []
+    private var requests = ModelRequests()
     private var idle: DispatchWorkItem?
 
     private func start() throws {
@@ -80,56 +79,69 @@ final class ModelProcess: @unchecked Sendable {
     }
     func shutdown() {
         lock.withLock {
-            if let current { cancelled.insert(current) }
+            requests.cancelAll()
             terminateLocked()
         }
     }
 
+    /// The private worker builds its own synthetic input and returns only a status.
+    func warm() async throws {
+        let reply = try await request(Self.warmCommand)
+        guard Self.isReady(reply) else { throw DiveError("The local model did not finish warming up.") }
+    }
+
+    static let warmCommand = ["op": "warm"]
+    static func isReady(_ reply: Data) -> Bool {
+        (try? JSONDecoder().decode([String: Bool].self, from: reply)) == ["ready": true]
+    }
+
     func request(_ payload: [String: Any]) async throws -> Data {
         try Task.checkCancellation()
-        let id = UUID()
-        let result: Data = try await withTaskCancellationHandler {
-            try await withCheckedThrowingContinuation { continuation in
+        let id = lock.withLock { requests.enqueue() }
+        defer { lock.withLock { requests.finish(id) } }
+        let result: Result<Data, Error> = await withTaskCancellationHandler {
+            await withCheckedContinuation { continuation in
                 queue.async {
-                    do {
-                        var bytes = try JSONSerialization.data(withJSONObject: payload)
-                        bytes.append(10)
-                        let prediction = try self.exchange(bytes, id: id)
-                        continuation.resume(returning: prediction)
-                    } catch { continuation.resume(throwing: error) }
+                    continuation.resume(
+                        returning: Result {
+                            var bytes = try JSONSerialization.data(withJSONObject: payload)
+                            bytes.append(10)
+                            return try self.exchange(bytes, id: id)
+                        })
                 }
             }
         } onCancel: {
             self.lock.withLock {
-                self.cancelled.insert(id)
-                if self.current == id { self.terminateLocked() }
+                if self.requests.cancel(id) { self.terminateLocked() }
             }
         }
         try Task.checkCancellation()
-        return result
+        guard lock.withLock({ requests.pending(id) }) else { throw CancellationError() }
+        return try result.get()
     }
 
     private func exchange(_ data: Data, id: UUID) throws -> Data {
         idle?.cancel()
         defer {
-            lock.withLock {
-                current = nil
-                cancelled.remove(id)
+            lock.withLock { requests.endExchange(id) }
+            // The serial queue is idle here. Expiry must not invalidate a request
+            // that has just been enqueued behind this timer.
+            let work = DispatchWorkItem { [weak self] in
+                guard let self else { return }
+                self.lock.withLock { self.terminateLocked() }
             }
-            let work = DispatchWorkItem { [weak self] in self?.shutdown() }
             idle = work
             queue.asyncAfter(deadline: .now() + 180, execute: work)
         }
         let (input, output) = try lock.withLock { () throws -> (FileHandle, FileHandle) in
-            if cancelled.contains(id) { throw CancellationError() }
-            current = id
+            try requests.beginExchange(id)
             try start()
             guard let writer, let reader else { throw DiveError("Could not start the local model.") }
             return (writer, reader)
         }
         DispatchQueue.global().asyncAfter(deadline: .now() + 150) { [weak self] in
             guard let self else { return }
-            self.lock.withLock { if self.current == id { self.terminateLocked() } }
+            self.lock.withLock { if self.requests.active == id { self.terminateLocked() } }
         }
         do {
             try input.write(contentsOf: data)
@@ -146,5 +158,39 @@ final class ModelProcess: @unchecked Sendable {
             lock.withLock { terminateLocked() }
             throw error
         }
+    }
+}
+
+/// All access runs under the worker's lock. Cancellation must only terminate the
+/// child for the exchange that owns its pipes, never a later inference request.
+struct ModelRequests {
+    private var live: Set<UUID> = []
+    private(set) var active: UUID?
+
+    mutating func enqueue() -> UUID {
+        let id = UUID()
+        live.insert(id)
+        return id
+    }
+
+    func pending(_ id: UUID) -> Bool { live.contains(id) }
+
+    mutating func beginExchange(_ id: UUID) throws {
+        guard live.contains(id) else { throw CancellationError() }
+        active = id
+    }
+
+    mutating func endExchange(_ id: UUID) {
+        if active == id { active = nil }
+    }
+
+    mutating func finish(_ id: UUID) { live.remove(id) }
+
+    mutating func cancel(_ id: UUID) -> Bool {
+        live.remove(id) != nil && active == id
+    }
+
+    mutating func cancelAll() {
+        live.removeAll()
     }
 }

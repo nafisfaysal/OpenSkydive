@@ -2,158 +2,318 @@ import AVFoundation
 import Foundation
 import Speech
 
-/// Only a non-mutating leading annotation may run on a partial transcript.
-/// A correction can never trigger a speculative click or keystroke.
-struct SpeechSegment {
-    private(set) var preview: String?
-    mutating func early(_ value: String) -> String? {
-        guard preview == nil, let r = value.range(of: " then ", options: .caseInsensitive) else { return nil }
-        let first = String(value[..<r.lowerBound]).trimmingCharacters(in: CharacterSet(charactersIn: " ,"))
-        guard let commands = Command.parse(first), commands.count == 1, commands[0].step.action.marker else {
-            return nil
-        }
-        preview = first
-        return first
-    }
-    func final(_ value: String) -> String {
-        if let preview, let r = value.range(of: " then ", options: .caseInsensitive),
-            String(value[..<r.lowerBound]).searchKey == preview.searchKey
-        {
-            return String(value[r.upperBound...]).trimmed
-        }
-        return value.trimmed
-    }
-}
-
 @MainActor
 final class Voice {
     private var engine: AVAudioEngine?
-    private var recognizer: SFSpeechRecognizer?
-    private var request: SFSpeechAudioBufferRecognitionRequest?
-    private var recognition: SFSpeechRecognitionTask?
-    private var timer: Task<Void, Never>?
+    private var input: AsyncThrowingStream<SpeechBlock, Error>.Continuation?
+    private var reader: Task<Void, Never>?
+    private var startup: Task<Void, Never>?
+    private var drainTimeout: Task<Void, Never>?
     private var generation = UUID()
-    private var segment = SpeechSegment()
-    private var partial = ""
+    private var source: SpeechSource?
+    private var hold = false
+    private var releasing = false
+    private var boundary = SpeechBoundary()
+    private var text = ""
+    private var textChanged = 0.0
+    private var delay: TimeInterval?
+    private var final = false
+    private var askedForFinal = false
+    private var activeSpeech = false
+    private var precedingText = ""
+    private var preferLegacy = false
+
+    private(set) var backendName = ""
+    private(set) var onsetTime: TimeInterval?
+    private(set) var lastVoiceActivity: TimeInterval?
     var onText: (String) -> Void = { _ in }
     var onPhrase: (String, Bool) -> Void = { _, _ in }
     var onStop: () -> Void = {}
     var onError: (String) -> Void = { _ in }
     var onReady: () -> Void = {}
+    var onSpeechBegan: () -> Void = {}
+    var onSpeechEnded: () -> Void = {}
+    var onHoldFinished: () -> Void = {}
     var locale = "en-US"
 
-    func start() {
+    func start(holdToTalk: Bool = false) {
         stop()
+        hold = holdToTalk
+        onsetTime = nil
+        lastVoiceActivity = nil
         let id = generation
-        Task {
+        startup = Task { [weak self] in
+            guard !Task.isCancelled else { return }
             let allowed = await AVCaptureDevice.requestAccess(for: .audio)
-            guard id == generation else { return }
+            guard let self, id == self.generation else { return }
             guard allowed else {
-                onError("Enable Microphone for OpenSkydive under Privacy & Security.")
+                self.fail("Enable Microphone for OpenSkydive under Privacy & Security.")
                 return
             }
-            let speech = await withCheckedContinuation { continuation in
+            let auth = await withCheckedContinuation { continuation in
                 SFSpeechRecognizer.requestAuthorization { continuation.resume(returning: $0) }
             }
-            guard id == generation else { return }
-            guard speech == .authorized else {
-                onError("Allow Speech Recognition in Privacy & Security to use voice.")
+            guard id == self.generation else { return }
+            guard auth == .authorized else {
+                self.fail("Allow Speech Recognition in Privacy & Security to use voice.")
                 return
             }
-            beginSegment()
+            do { try await self.begin(id: id) } catch {
+                if id == self.generation { self.fail(error.localizedDescription) }
+            }
         }
     }
 
-    private func beginSegment() {
-        let id = generation
-        guard let speech = SFSpeechRecognizer(locale: Locale(identifier: locale)), speech.isAvailable,
-            speech.supportsOnDeviceRecognition
-        else {
-            onError("On-device speech is unavailable for this language. Try another language or type your request.")
+    private func begin(id: UUID) async throws {
+        let engine = AVAudioEngine()
+        let node = engine.inputNode
+        let format = node.outputFormat(forBus: 0)
+        guard format.channelCount > 0, format.sampleRate > 0, format.commonFormat == .pcmFormatFloat32 else {
+            throw DiveError("Connect a microphone to continue.")
+        }
+        let locale = Locale(identifier: locale)
+        let callback: (SpeechUpdate) -> Void = { [weak self] update in
+            guard let self, self.generation == id else { return }
+            self.receive(update, at: ProcessInfo.processInfo.systemUptime)
+        }
+        var backend: SpeechSource?
+        if #available(macOS 26, *), !preferLegacy {
+            backend = try? await StreamingTranscription.make(locale: locale, format: format, report: callback)
+        }
+        guard id == generation, !Task.isCancelled else {
+            backend?.cancel()
             return
         }
-        let audio = AVAudioEngine()
-        let input = audio.inputNode
-        let format = input.outputFormat(forBus: 0)
-        guard format.channelCount > 0, format.sampleRate > 0 else {
-            onError("Connect a microphone to continue.")
-            return
+        if let backend {
+            source = backend
+        } else {
+            source = try LocalDictation(locale: locale, report: callback)
         }
-        let buffer = SFSpeechAudioBufferRecognitionRequest()
-        buffer.shouldReportPartialResults = true
-        buffer.requiresOnDeviceRecognition = true
-        buffer.taskHint = .dictation
-        buffer.contextualStrings = ["OpenSkydive", "TextEdit", "command", "circle", "double click", "scroll down"]
-        recognizer = speech
-        request = buffer
-        engine = audio
-        input.installTap(onBus: 0, bufferSize: 1024, format: format) { [weak buffer] data, _ in buffer?.append(data) }
-        recognition = speech.recognitionTask(with: buffer) { [weak self] result, error in
-            let transcript = result?.bestTranscription.formattedString
-            let final = result?.isFinal ?? false
-            Task { @MainActor in
-                guard let self, self.generation == id else { return }
-                if let transcript, !transcript.trimmed.isEmpty {
-                    self.receive(transcript, final: final)
-                } else if error != nil || final {
-                    self.stop()
-                    self.onError("Listening ended. Tap the microphone to start again.")
+        guard format == node.outputFormat(forBus: 0) else {
+            throw DiveError("The microphone changed. Restart voice.")
+        }
+        backendName = source?.name ?? ""
+        let (blocks, continuation) = AsyncThrowingStream<SpeechBlock, Error>.makeStream(
+            bufferingPolicy: .bufferingOldest(24))
+        self.engine = engine
+        input = continuation
+        node.installTap(onBus: 0, bufferSize: 480, format: format, block: Self.tap(continuation))
+        reader = Task { [weak self] in
+            do {
+                for try await block in blocks {
+                    guard let self, id == self.generation else { return }
+                    // Never act on stale audio after an extended UI stall.
+                    guard ProcessInfo.processInfo.systemUptime - block.receivedAt < 0.50 else {
+                        throw DiveError("Audio processing fell behind. Please repeat your request.")
+                    }
+                    try self.consume(block)
                 }
+                if let self, id == self.generation, self.releasing { self.finishAudio() }
+            } catch {
+                if let self, id == self.generation { self.fail(error.localizedDescription) }
             }
         }
-        do {
-            audio.prepare()
-            try audio.start()
-            onReady()
-        } catch {
-            stop()
-            onError("Couldn’t start the microphone. Check the audio input.")
+        try engine.start()
+        onReady()
+    }
+
+    /// Keep Speech and UI tasks off the audio callback thread. No unbounded queue.
+    private nonisolated static func tap(_ target: AsyncThrowingStream<SpeechBlock, Error>.Continuation)
+        -> AVAudioNodeTapBlock
+    {
+        { buffer, when in
+            guard buffer.frameLength > 0 else { return }
+            let now = ProcessInfo.processInfo.systemUptime
+            let length = Double(buffer.frameLength) / buffer.format.sampleRate
+            let timestamp =
+                when.isHostTimeValid && when.hostTime > 0
+                ? min(now, AVAudioTime.seconds(forHostTime: when.hostTime) + length) : now
+            guard let block = SpeechBlock(buffer, time: timestamp) else {
+                target.finish(throwing: DiveError("Audio capture failed. Please try again."))
+                return
+            }
+            if case .dropped = target.yield(block) {
+                target.finish(throwing: DiveError("Speech recognition fell behind. Please repeat your request."))
+            }
         }
     }
 
-    private func receive(_ value: String, final: Bool) {
-        let text = value.trimmed
-        if ["stop", "stop now", "cancel", "stop openskydive"].contains(text.searchKey) {
+    // Inject a recognizer for deterministic replay without hardware or permission prompts.
+    #if DEBUG
+        func startReplay(
+            holdToTalk: Bool = false, make: (@escaping (SpeechUpdate, TimeInterval) -> Void) -> SpeechSource
+        )
+            -> (SpeechBlock) throws -> Void
+        {
             stop()
-            onStop()
-            return
-        }
-        if text == partial && !final { return }
-        partial = text
-        onText(text)
-        if let early = segment.early(text) { onPhrase(early, true) }
-        timer?.cancel()
-        let id = generation
-        timer = Task {
-            if !final { try? await sleepMS(950) }
-            guard !Task.isCancelled, id == generation else { return }
-            let command = segment.final(text)
-            self.stop()
-            let nextID = self.generation
-            onText("")
-            if !command.isEmpty { onPhrase(command, false) }
-            // Avoid re-using a recognizer's cumulative transcript for a new turn.
-            Task { @MainActor in
-                try? await sleepMS(150)
-                guard nextID == self.generation else { return }
-                self.beginSegment()
+            hold = holdToTalk
+            onsetTime = nil
+            lastVoiceActivity = nil
+            let id = generation
+            source = make { [weak self] update, time in
+                guard let self, self.generation == id else { return }
+                self.receive(update, at: time)
+            }
+            backendName = source?.name ?? ""
+            onReady()
+            return { [weak self] block in
+                guard let self, self.generation == id, !self.releasing else { return }
+                try self.consume(block)
             }
         }
+    #endif
+
+    private func consume(_ block: SpeechBlock) throws {
+        let id = generation
+        let edges = boundary.inspect(block.buffer, end: block.time)
+        if let last = boundary.lastVoice { lastVoiceActivity = last }
+        for edge in edges {
+            if edge == .began {
+                onsetTime = boundary.onset
+                activeSpeech = true
+                if !text.isEmpty { precedingText = text.searchKey }
+                final = false
+                askedForFinal = false
+                onSpeechBegan()
+            } else {
+                endSpeech()
+            }
+            guard generation == id else { return }
+        }
+        try source?.append(block)
+        guard !hold, !text.isEmpty else { return }
+        // Catch up with queued microphone data before dispatching. A correction
+        // may already be buffered behind this pause after a main-thread stall.
+        if reader != nil, ProcessInfo.processInfo.systemUptime - block.receivedAt > 0.075 { return }
+        let stable = block.time - textChanged
+        if !boundary.voiced, boundary.quiet > 3, stable > 3 {
+            fail("I couldn’t confirm the whole request. Please repeat it or use hold to talk.")
+            return
+        }
+        guard boundary.ready(delay: delay, stableFor: stable, holding: hold) else { return }
+        if final {
+            guard text.searchKey != precedingText else { return }
+            let value = text
+            source?.clearTurn()
+            resetTurn()
+            onText("")
+            if generation == id { onPhrase(value, false) }
+            if generation == id {
+                onsetTime = nil
+                lastVoiceActivity = nil
+            }
+        } else if !askedForFinal {
+            askedForFinal = true
+            source?.finalizeRange()
+        }
+    }
+
+    private func receive(_ update: SpeechUpdate, at time: TimeInterval) {
+        switch update {
+        case .words(let words, let isFinal):
+            let value = words.trimmed
+            if SpeechBoundary.stops(value) {
+                stop()
+                onStop()
+                return
+            }
+            guard value.count <= 1400 else {
+                fail("The spoken request is too long. Try a shorter instruction.")
+                return
+            }
+            final = isFinal
+            guard value != text else { return }
+            text = value
+            textChanged = time
+            delay = SpeechBoundary.delay(for: value)
+            onText(value)
+        case .failed(let reason):
+            if backendName == "SpeechAnalyzer" { preferLegacy = true }
+            fail(reason)
+        case .drained:
+            guard releasing else { return }
+            if !text.isEmpty && (!final || text.searchKey == precedingText) {
+                fail("Couldn’t confirm the last words. Please repeat the instruction.")
+                return
+            }
+            let value = text
+            stop()
+            let id = generation
+            onText("")
+            if generation == id, !value.isEmpty { onPhrase(value, false) }
+            if generation == id { onHoldFinished() }
+        }
+    }
+
+    private func endSpeech() {
+        guard activeSpeech else { return }
+        activeSpeech = false
+        onSpeechEnded()
+    }
+
+    func finishHold() {
+        guard hold, !releasing else { return }
+        guard source != nil else {
+            stop()
+            onHoldFinished()
+            return
+        }
+        releasing = true
+        stopCapture()
+        if reader == nil {
+            finishAudio()
+            return
+        }
+        let id = generation
+        drainTimeout = Task { [weak self] in
+            try? await sleepMS(2500)
+            guard !Task.isCancelled, let self, self.generation == id else { return }
+            self.fail("Couldn’t confirm the last words. Please repeat the instruction.")
+        }
+    }
+
+    private func finishAudio() {
+        endSpeech()
+        source?.finish()
+    }
+
+    private func resetTurn() {
+        boundary = SpeechBoundary()
+        text = ""
+        textChanged = 0
+        delay = nil
+        final = false
+        askedForFinal = false
+        activeSpeech = false
+        precedingText = ""
+    }
+
+    private func fail(_ message: String) {
+        stop()
+        onError(message)
+    }
+
+    private func stopCapture() {
+        engine?.stop()
+        engine?.inputNode.removeTap(onBus: 0)
+        engine = nil
+        input?.finish()
+        input = nil
     }
 
     func stop() {
         generation = UUID()
-        timer?.cancel()
-        timer = nil
-        engine?.stop()
-        engine?.inputNode.removeTap(onBus: 0)
-        request?.endAudio()
-        recognition?.cancel()
-        recognition = nil
-        engine = nil
-        request = nil
-        recognizer = nil
-        partial = ""
-        segment = SpeechSegment()
+        startup?.cancel()
+        startup = nil
+        reader?.cancel()
+        reader = nil
+        drainTimeout?.cancel()
+        drainTimeout = nil
+        stopCapture()
+        source?.cancel()
+        source = nil
+        hold = false
+        releasing = false
+        resetTurn()
     }
 }

@@ -23,11 +23,30 @@ Direct commands use English. Join actions with `then` and quote text that contai
 | Shortcut | Action |
 | --- | --- |
 | Control + Option + Space | Show or hide the panel. Hiding stops the current task. |
-| Command + D | Toggle dictation when the panel has focus. |
+| Command + D | Toggle continuous listening when the panel has focus. |
+| Control + Option + V | Hold to talk while the panel has focus and continuous listening is off. Release V to finish. |
 | Command + , | Open Settings when the panel has focus. |
 | Escape twice within a second | Stop work and turn off the microphone. |
 
 To dictate, click the microphone. Select a language that supports on-device recognition under **Settings → General**. If the shortcut is taken, change it there. Use **Stop** in the panel or the menu bar if Escape does not reach the app.
+
+### Listening and interruptions
+
+For a single request, hold the shortcut until the microphone is ready, speak, then release. Release ends recording and asks the recognizer to confirm the final words. Releasing before startup completes cancels the recording. The hold times out after one minute. Use the mic button for first-time permission setup.
+
+With continuous listening, shorter commands need less quiet time than dictated text. Wait for the previous instruction to register before starting another. Speaking during a task cancels outstanding work, including pending approval. Background noise can also interrupt a task. Check for changes that already happened before repeating a command.
+
+### Live settings
+
+- **Prepare the screen while I speak** is off on launch. Enable it to let OpenSkydive read the display under the panel while listening. The header shows **Mic + screen**. A change of foreground app or display ends this live session, including when a requested app opens. Start listening again in the new app. Practice uses only the sample note.
+- **Warm up selected MLX models** starts installed Qwen or Dexter with synthetic data when the mic becomes ready and keeps the selected workers warm while you listen. Disable it to save memory and power. Use a trusted local runtime.
+- Mute ends listening. A confirmed task can continue using its screen until it finishes. **Stop** ends both. Hiding the panel also stops both.
+
+### Reading your timings
+
+After a task, mute the mic and open **Activity**. The latest timing starts when the instruction is accepted. Speech commands also show the delay from estimated speech end. **Proposal** means the first action is ready for review. **Dispatch** starts the action, including pointer travel. **Action returned** means OpenSkydive finished sending that action. The destination app may still be updating. Approval time is included and shown separately.
+
+The interruption line measures the interval from detected speech onset or a stop request until the previous run loses permission to send new input. **Clear session** removes the report and history. See [Testing](TESTING.md#latency) for repeatable measurements.
 
 ## Local models
 

@@ -5,15 +5,27 @@ The executable is a Swift Package Manager target. AppKit hosts a nonactivating S
 ## From request to action
 
 1. **Session.swift** owns the current request, settings, approval continuation, voice state and in-memory history. Each run has an identity. A replacement revokes the old identity and cancels outstanding work.
-2. **Commands.swift** recognizes explicit English commands. An unrecognized sequence goes to a planner as a whole. **Voice.swift** requests on-device speech recognition, displays interim text and commits an instruction after a pause or final transcript. A leading annotation followed by “then” can start early. Spoken corrections and typed requests replace outstanding tasks.
+2. **Commands.swift** recognizes explicit English commands. An unrecognized sequence goes to a planner as a whole. **Voice.swift** displays interim text and submits a whole confirmed instruction after an acoustic pause or hold release. Speech onset can revoke an outstanding task before the next words arrive.
 3. **Screen.swift** uses ScreenCaptureKit for the display containing the panel, excludes this app and requests up to six updates per second. New frames replace older ones. A recent preceding frame is available for Dexter. Vision converts recognized labels to Quartz coordinates. A direct keyboard command needs no screen frame.
 4. **Planning.swift** presents recent turns, actions already taken, current labels and user preferences. Apple and Qwen work with text. Vision providers also get one JPEG per planning step. The OpenAI adapter uses the [Responses API structured output format](https://developers.openai.com/api/docs/guides/structured-outputs). Ollama uses the local chat API. Network redirects are rejected.
 5. **Agent.swift** requests one action per observation. **Domain.swift** resolves a positive screen label ID or normalized coordinates from 0 to 1000 against the captured display. **Safety.swift** enforces the chosen mode in native code. Review is the default.
 6. **MacDesktop.swift** checks cancellation, foreground process, display, available Accessibility focus information and image patches near pointer targets. It dispatches only supported operations. The practice adapter in **Practice.swift** instead targets a self-contained note. A changed target, repeated planner action or step limit stops the run.
 
+## During speech
+
+**SpeechSource.swift** uses the installed locale with SpeechAnalyzer and SpeechTranscriber on macOS 26 when available. The fallback requires on-device recognition through SFSpeechRecognizer. One mic tap feeds a bounded queue. New results replace overlapping interim ranges. Cancelled recognizers lose their callbacks.
+
+**SpeechBoundary.swift** measures energy in 10 ms windows using a local noise estimate. It looks for 40 ms of sustained sound and 120 ms of trailing quiet. In continuous mode, quiet must reach 320 ms for a simple command, 480 ms for a chain, 650 ms for free-form speech or 950 ms for dictation. The words must also stabilize and reach a final recognition result. These are heuristic thresholds. A long pause or noise can still split a sentence. Hold release bypasses the silence wait and drains recognition.
+
+**LivePreparation.swift** can start local workers with synthetic examples. Optional display preparation keeps a ScreenCaptureKit feed open while listening. **DisplaySession.swift** shares local OCR only for the identical immutable frame. An observation keeps its own original image for target validation. A confirmed task can borrow the feed until it finishes.
+
+After 220 ms of unchanged text, **LocalDraft.swift** can plan one step from labels using Apple Intelligence or Qwen. Qwen also waits for an acoustic pause to avoid restarting the Python worker on each new word. The draft has no route to action dispatch. The first committed step requires a fresh observation, matching text, history, settings, process, focus, labels and frame. A mismatch discards the draft. A frame change while awaiting a matched draft stops the step. The ordinary validation and review rules still apply. Ollama and OpenAI never receive interim transcripts.
+
+**Latency.swift** measures time with the monotonic system uptime clock. It records endpoint delay, the first proposal and dispatch, action return, per-step phases and total time. The [test procedure](TESTING.md#latency) separates practice state changes from dispatch and human review.
+
 ## Local model pair
 
-**ModelProcess.swift** starts one process per model on demand. Requests travel through private pipes as newline-delimited JSON. The bridges receive a limited environment, run Python in isolated mode, disable Hugging Face network resolution and use pinned local snapshots. They have no listening network port. Stop cancels pending inference. Idle workers expire after three minutes.
+**ModelProcess.swift** starts one process per model on demand. Requests travel through private pipes as newline-delimited JSON. The bridges receive a limited environment, run Python in isolated mode, disable Hugging Face network resolution and use pinned local snapshots. They have no listening network port. Stop cancels pending inference. While listening with warm-up enabled, the app requests a status every two minutes. Idle workers expire after three minutes without requests.
 
 **Qwen** receives the textual screen inventory and returns an action, a target ID and text. Its prediction is untrusted. Unexpected JSON and unsupported operations halt the step.
 

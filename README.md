@@ -32,7 +32,7 @@ Press **Escape twice** to stop. This cannot undo actions already taken.
 The current build runs on macOS 14 or later and requires Xcode 26 or newer to compile.
 
 ```sh
-git clone https://github.com/nafisfaysal/OpenSkydive.git
+git clone --branch feature/realtime-voice https://github.com/nafisfaysal/OpenSkydive.git
 cd OpenSkydive
 ./scripts/build.sh
 open dist/OpenSkydive.app
@@ -42,6 +42,14 @@ open dist/OpenSkydive.app
 2. Choose **Use Mac**. In **Settings → Access**, enable Screen Recording to find controls and Accessibility to send input. Voice also needs Microphone and Speech Recognition.
 3. Try **Guide** in an app with a visible File menu. Say or type `Circle File`. Press **Control + Option + Space** to hide or reopen OpenSkydive.
 
+## Try a voice command
+
+In **Practice**, focus the panel, hold **Control + Option + V**, wait for the mic indicator and say *“Click Star.”* Release the keys to finish. For continuous listening, press **Command + D**. Speaking again can interrupt a running task.
+
+**Settings → Live** lets OpenSkydive prepare the screen while you speak. This is off by default. When enabled, it can read labels and draft a first step locally. It waits for the full instruction, checks the screen again and applies your chosen approval mode.
+
+Stop listening and open **Activity** to see how long recognition, planning and approval took. [See the measured results and reproduce the tests](docs/TESTING.md#latency).
+
 ## Choose your models
 
 OpenSkydive can run locally without a ChatGPT account or API key. On Apple silicon, [set up Qwen3 and Dexter-1](docs/GUIDE.md#local-models) to try the full workflow. Qwen3 plans the next step. [Dexter-1](https://huggingface.co/SteelmanLabs/Dexter-1-0.8B) finds the control on screen.
@@ -50,7 +58,7 @@ OpenSkydive can run locally without a ChatGPT account or API key. On Apple silic
 
 ## How it compares
 
-[OpenAI Skydive](https://openai.com/index/meet-skydive/) streams live desktop video and voice to its model, even while it acts. OpenSkydive transcribes speech locally and checks the screen one step at a time. If the screen changes during a decision, the proposed action can be out of date. Check the target before approving.
+[OpenAI Skydive](https://openai.com/index/meet-skydive/) streams live desktop video and voice to its model, even while it acts. OpenSkydive transcribes speech on your Mac and uses a separate planner. It can keep a display stream open between voice commands and checks the screen again for each step. If the screen changes during a decision, the proposed action can be out of date. Check the target before approving.
 
 OpenSkydive is an independent, experimental project unaffiliated with OpenAI.
 
