@@ -20,6 +20,20 @@ For desktop tasks, start in **Guide** with a single display and a clean document
 
 Direct commands use English. Join actions with `then` and quote text that contains the word “then”. Try `open`, `click`, `double click`, `right click`, `move to`, `drag A to B`, `scroll down`, `press`, `type`, `point to`, `circle`, `outline`, `note`, `draw an arrow from A to B` or `wait`. If a sequence does not fully parse, the whole request goes to the selected planner. Some shortcuts assume a US keyboard layout.
 
+### Exact labels
+
+**Settings → Model → Prefer exact labels** is on by default and saved on this Mac. In Practice, ask `Could you click the Star button?` or `Can you circle Color?`. If a single label matches, OpenSkydive uses its position immediately. Guide still draws a mark and desktop clicks still need approval.
+
+<p align="center">
+  <img src="previews/exact-labels.png" width="480" alt="Model settings with Prefer exact labels enabled">
+</p>
+
+- The shortcut covers clicks, double-clicks, right-clicks, pointing, circling and outlining. It accepts short English requests starting with *can you*, *could you*, *will you* or *would you*. Custom instructions keep polite requests with the planner.
+- Matching ignores case and extra spaces. It preserves punctuation inside the label and accents. If both **Save** and **Save button** appear, use `Click "Save button"` for the literal label. If the same label appears twice, give a location or bring one control into view.
+- For broader goals, the planner still chooses each step and checks the result. If it selects the same unique control you explicitly named, OpenSkydive can skip Dexter for that step. Missing labels and less specific requests may still need the configured models. OCR can miss or misread a label. Check the preview before approving.
+
+To compare behavior, switch off **Prefer exact labels** and repeat the same request. For a single named click, Dexter may land on the icon beside a label. If the point has no text, the app can use the unique requested label for review. A conflicting label stops that click. **Try on note** and **Test on note** always exercise their selected models, regardless of this switch.
+
 ## Canopy
 
 Click the inward arrows on the desktop panel to leave just the Canopy orb. Click it again to return to the panel. Collapsing keeps your draft and does not start listening.
@@ -69,6 +83,8 @@ With continuous listening, shorter commands need less quiet time than dictated t
 ### Reading your timings
 
 After a task, mute the mic and open **Activity** using the clock icon. Expand **Timing details** for the full breakdown. The latest timing starts when the instruction is accepted. Speech commands also show the delay from estimated speech end. **Proposal** means the first action is ready for review. **Dispatch** starts the action, including pointer travel. **Action returned** means OpenSkydive finished sending that action. The destination app may still be updating. Approval time is included and shown separately.
+
+**Exact label matches** counts steps resolved from a matching label, including a fallback if Dexter misses. The timing report stores the count without recording label text.
 
 The interruption line measures the interval from detected speech onset or a stop request until the previous run loses permission to send new input. **Clear session** removes the report and history. See [Testing](TESTING.md#latency) for repeatable measurements.
 

@@ -454,13 +454,15 @@ final class WindowController: NSObject, NSApplicationDelegate {
                 if CommandLine.arguments.contains("--qwen-test") {
                     session.tryLocalModels()
                 } else {
-                    session.board.reset()
                     session.useDexter = true
-                    session.start("Click the Star button")
+                    session.testDexter()
                 }
                 for _ in 0..<1500 where session.busy { try await sleepMS(100) }
                 print("Dexter:", session.message)
-                guard session.board.starred, !session.busy else { throw DiveError("Dexter did not hit Star.") }
+                guard session.board.starred, !session.busy,
+                    session.lastTiming?.steps.contains(where: { $0[.target] != nil }) == true,
+                    session.lastTiming?.exactLabels == 0
+                else { throw DiveError("Dexter did not hit Star.") }
                 try await capture("dexter")
                 session.useDexter = false
                 session.engine = .device

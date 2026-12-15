@@ -4,6 +4,9 @@ import ScreenCaptureKit
 import Vision
 
 enum Pixels {
+    static let maxTargets = 300
+    static let maxLabelLength = 180
+
     /// Convert Vision's bottom-left normalized rectangles to Quartz display coordinates.
     static func quartz(_ v: CGRect, in b: CGRect) -> CGRect {
         CGRect(
@@ -25,9 +28,9 @@ enum Pixels {
             else { continue }
             result.append(
                 Target(
-                    id: result.count + 1, label: String(candidate.string.prefix(180)),
+                    id: result.count + 1, label: String(candidate.string.prefix(maxLabelLength)),
                     bounds: quartz(item.boundingBox, in: bounds)))
-            if result.count >= 300 { break }
+            if result.count >= maxTargets { break }
         }
         return result
     }

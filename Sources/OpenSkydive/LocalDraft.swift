@@ -18,7 +18,15 @@ final class LocalDraft {
         guard Self.eligible(request.goal, request.options.engine), request.completed.isEmpty,
             request.options.apiKey.isEmpty, request.scene.jpeg == nil, request.scene.previous == nil
         else { return nil }
-        do { try Safety.check(request.scene) } catch { return nil }
+        do {
+            try Safety.check(request.scene)
+            if request.options.preferExactLabels, request.options.instructions.trimmed.isEmpty,
+                let command = ExactLabel.polite(request.goal),
+                try ExactLabel.resolve(command, on: request.scene) != nil
+            {
+                return nil
+            }
+        } catch { return nil }
         self.request = request
         self.source = source
         job = Task {
@@ -40,6 +48,7 @@ final class LocalDraft {
         guard !discarded, request.goal == final.goal, request.history == final.history, final.completed.isEmpty,
             request.options.engine == final.options.engine, request.options.mode == final.options.mode,
             request.options.instructions == final.options.instructions, request.options.dexter == final.options.dexter,
+            request.options.preferExactLabels == final.options.preferExactLabels,
             a.app == b.app, a.bundle == b.bundle, a.pid == b.pid, a.bounds == b.bounds, a.targets == b.targets
         else { return false }
         if source.practice { return source === desktop && a.serial == b.serial }

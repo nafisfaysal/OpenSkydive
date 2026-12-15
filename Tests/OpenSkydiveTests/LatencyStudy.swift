@@ -12,6 +12,9 @@ private final class Span: @unchecked Sendable {
     func add(_ name: String, _ value: Double) {
         lock.withLock { data[name, default: 0] += value }
     }
+    func recorded(_ name: String) -> Bool {
+        lock.withLock { data[name] != nil }
+    }
     func emit(_ path: String, _ i: Int, _ ok: Bool) throws {
         var row: [String: Any] = lock.withLock { data.mapValues { ($0 * 1000).rounded() / 1000 } }
         row["path"] = path
@@ -61,31 +64,63 @@ private struct TimedTarget: Targeting {
     func perform(_ intent: Intent, on scene: Scene, pace: Pace) async throws {
         let t = ms()
         if first { span.add("dispatch", t - start) }
+        let revision = board.revision
         try await board.perform(intent, on: scene, pace: pace)
-        if first { span.add("change", ms() - start) }
+        if revision == 0 && board.revision != 0 { span.add("change", ms() - start) }
         first = false
         span.add("perform", ms() - t)
     }
     func close() { board.close() }
 }
 
+private enum Path: String {
+    case direct, ocr, qwen
+    case qwenDexter = "qwen-dexter"
+    case qwenAdaptive = "qwen-adaptive"
+    case politeDexter = "ocr-polite-dexter"
+    case politeAdaptive = "ocr-polite-adaptive"
+
+    var goal: String {
+        switch self {
+        case .direct, .ocr: return "Click Star"
+        case .qwen, .qwenDexter, .qwenAdaptive: return "Please mark this note as a favorite using the Star button."
+        case .politeDexter, .politeAdaptive: return "Could you click the Star button?"
+        }
+    }
+    var vision: Bool { [.ocr, .politeDexter, .politeAdaptive].contains(self) }
+    var dexter: Bool { [.qwenDexter, .qwenAdaptive, .politeDexter, .politeAdaptive].contains(self) }
+    var adaptive: Bool { [.direct, .ocr, .qwenAdaptive, .politeAdaptive].contains(self) }
+
+    // A correct click alone could hide a model failure or an unexpected fallback.
+    func usedExpectedModels(_ span: Span) -> Bool {
+        let verifies = self == .qwen || self == .qwenDexter || self == .qwenAdaptive
+        let plans = verifies || self == .politeDexter
+        let targets = self == .qwenDexter || self == .politeDexter
+        return span.recorded("ocr") == vision && span.recorded("plan") == plans && span.recorded("verify") == verifies
+            && span.recorded("target") == targets && span.recorded("passes") == targets
+    }
+}
+
 final class LatencyStudy: XCTestCase {
-    @MainActor private func trial(_ name: String, _ i: Int) async throws {
+    @MainActor private func trial(_ path: Path, _ i: Int) async throws {
         let note = TimedNote()
-        let models = name.hasPrefix("qwen")
-        let dexter = name.hasSuffix("-dexter")
-        note.useVision = name.hasPrefix("ocr")
+        note.useVision = path.vision
+        let trace = LatencyTrace(practice: true)
         let agent = Agent(
             desktop: note, planner: TimedPlanner(span: note.span),
-            targeting: TimedTarget(span: note.span), review: { _, _ in XCTFail("Practice only") })
-        let goal = models ? "Please mark this note as a favorite using the Star button." : "Click Star"
-        let options = Options(engine: .qwen, pace: .fast, limit: 4, dexter: dexter)
+            targeting: TimedTarget(span: note.span), review: { _, _ in XCTFail("Practice only") }, timing: trace)
+        let options = Options(
+            engine: .qwen, pace: .fast, limit: 4, dexter: path.dexter, preferExactLabels: path.adaptive)
         note.start = ms()
-        let answer = try? await agent.run(goal: goal, previous: [], options: options)
+        let answer = try? await agent.run(goal: path.goal, previous: [], options: options)
         note.span.add("total", ms() - note.start)
-        let ok = answer != nil && note.board.starred && note.board.revision == 1
-        try note.span.emit(name, i, ok)
-        XCTAssertTrue(ok, "Expected exactly one successful state change in \(name) trial \(i)")
+        let matches = trace.finish().exactLabels
+        note.span.add("exact", Double(matches))
+        let changed = answer != nil && note.board.starred && note.board.revision == 1 && note.span.recorded("change")
+        let routed = path.usedExpectedModels(note.span) && (!path.adaptive || matches == 1)
+        try note.span.emit(path.rawValue, i, changed && routed)
+        XCTAssertTrue(changed, "Expected exactly one successful state change in \(path.rawValue) trial \(i)")
+        XCTAssertTrue(routed, "Unexpected model calls in \(path.rawValue) trial \(i). Check the SAMPLE row.")
     }
     @MainActor func testLatency() async throws {
         let env = ProcessInfo.processInfo.environment
@@ -100,16 +135,18 @@ final class LatencyStudy: XCTestCase {
                 XCTFail("Install both local models before TEST_MLX=1")
                 return
             }
-            // Index 0 initializes both Python workers. Alternate warm order.
-            try await trial("qwen-dexter", 0)
+            // Index 0 initializes the workers and exercises each paired path before timing warm runs.
+            let pairs: [Path] = [.qwenDexter, .qwenAdaptive, .politeDexter, .politeAdaptive]
+            for path in pairs { try await trial(path, 0) }
+            var order: [Path] = [.qwen] + pairs
             for i in 1...count {
-                let paths = i.isMultiple(of: 2) ? ["qwen-dexter", "qwen"] : ["qwen", "qwen-dexter"]
-                for name in paths { try await trial(name, i) }
+                for path in order { try await trial(path, i) }
+                order.reverse()
             }
         }
         for i in 0...max(30, count) {
-            try await trial("direct", i)
-            try await trial("ocr", i)
+            try await trial(.direct, i)
+            try await trial(.ocr, i)
         }
     }
 }

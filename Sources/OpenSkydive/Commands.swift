@@ -6,6 +6,7 @@ struct Command: Equatable {
     var step: Step
     var name: String?
     var destination: String?
+    var literal = false
 
     func resolve(_ scene: Scene) throws -> Step {
         var result = step
@@ -82,7 +83,7 @@ struct Command: Equatable {
                     step: .init(action: action), name: String(tail[..<r.lowerBound]),
                     destination: String(tail[r.upperBound...]))
             default:
-                return Command(step: .init(action: action), name: tail)
+                return Command(step: .init(action: action), name: tail, literal: quoted)
             }
         }
         return nil

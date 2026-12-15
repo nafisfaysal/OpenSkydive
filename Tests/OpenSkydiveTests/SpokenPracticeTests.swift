@@ -22,7 +22,11 @@
             try await replayClickStar(holdToTalk: true)
         }
 
-        @MainActor private func replayClickStar(holdToTalk: Bool) async throws {
+        @MainActor func testSpokenPoliteRequestUsesExactLabel() async throws {
+            try await replayClickStar(holdToTalk: false, phrase: "Could you click the Star button?")
+        }
+
+        @MainActor private func replayClickStar(holdToTalk: Bool, phrase: String = "Click Star") async throws {
             guard ProcessInfo.processInfo.environment["TEST_SPEECH"] == "1" else {
                 throw XCTSkip("Set TEST_SPEECH=1 to replay synthetic speech locally.")
             }
@@ -45,7 +49,7 @@
             defer { try? FileManager.default.removeItem(at: url) }
             let say = Process()
             say.executableURL = URL(fileURLWithPath: "/usr/bin/say")
-            say.arguments = ["-v", "Samantha", "-r", "165", "-o", url.path, "Click Star"]
+            say.arguments = ["-v", "Samantha", "-r", "165", "-o", url.path, phrase]
             try say.run()
             say.waitUntilExit()
             guard say.terminationStatus == 0 else { throw DiveError("Local speech synthesis failed.") }
@@ -78,11 +82,11 @@
             voice.onError = { failure = $0 }
             voice.onHoldFinished = {
                 holdsFinished += 1
-                XCTAssertEqual(phrases, ["click star"], "Hold finished before delivering the command.")
+                XCTAssertEqual(phrases, [phrase.searchKey], "Hold finished before delivering the command.")
             }
             voice.onPhrase = { [weak voice] words, partial in
                 phrases.append(words.searchKey)
-                guard !partial, words.searchKey == "click star", phrases.count == 1,
+                guard !partial, words.searchKey == phrase.searchKey, phrases.count == 1,
                     !holdToTalk || releasedAt != nil
                 else {
                     failure = "Unexpected, early or repeated phrase: \(words)"
@@ -91,10 +95,13 @@
                 endOfSpeech = voice?.lastVoiceActivity
                 committedAt = now()
                 action = Task { @MainActor in
+                    let trace = LatencyTrace(practice: true)
                     let agent = Agent(
                         desktop: board, planner: NoPlanner(), review: { _, _ in XCTFail("Unexpected Mac review") },
-                        recorded: { _ in if board.starred { changedAt = now() } })
-                    _ = try await agent.run(goal: words, previous: [], options: Options(pace: .fast))
+                        recorded: { _ in if board.starred { changedAt = now() } }, timing: trace)
+                    let options = Options(pace: .fast, preferExactLabels: true)
+                    _ = try await agent.run(goal: words, previous: [], options: options)
+                    XCTAssertEqual(trace.finish().exactLabels, 1)
                 }
             }
             let append = voice.startReplay(holdToTalk: holdToTalk) { callback in
@@ -133,7 +140,7 @@
             }
             try await action?.value
             if let failure { throw DiveError(failure) }
-            XCTAssertEqual(phrases, ["click star"])
+            XCTAssertEqual(phrases, [phrase.searchKey])
             XCTAssertEqual(holdsFinished, holdToTalk ? 1 : 0)
             XCTAssertEqual(board.revision, 1)
             XCTAssertTrue(board.starred)
@@ -152,7 +159,7 @@
                 return
             }
             print(
-                "Synthetic Click Star, last voiced PCM to command \(Int((commit - last) * 1000)) ms, to starred practice state \(Int((change - last) * 1000)) ms."
+                "Synthetic \(phrase), last voiced PCM to command \(Int((commit - last) * 1000)) ms, to starred practice state \(Int((change - last) * 1000)) ms."
             )
         }
     }

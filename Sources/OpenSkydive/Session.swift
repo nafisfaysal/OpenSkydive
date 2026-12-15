@@ -73,6 +73,9 @@ final class Session: ObservableObject {
             }
         }
     }
+    @Published var preferExactLabels = UserDefaults.standard.object(forKey: "preferExactLabels") as? Bool ?? true {
+        didSet { UserDefaults.standard.set(preferExactLabels, forKey: "preferExactLabels") }
+    }
     @Published var useDexter = false {
         didSet { if !useDexter { Dexter.shared.shutdown() } }
     }
@@ -239,7 +242,7 @@ final class Session: ObservableObject {
         Options(
             engine: engine, model: engine == .openAI ? openAI : ollama,
             apiKey: engine == .openAI ? apiKey : "", mode: mode, pace: pace, instructions: instructions,
-            limit: limit, dexter: useDexter)
+            limit: limit, dexter: useDexter, preferExactLabels: preferExactLabels)
     }
 
     func refresh() {
@@ -339,7 +342,13 @@ final class Session: ObservableObject {
         mode = .review
         practice = true
         board.reset()
-        start("Please mark this note as a favorite using the Star button.")
+        start("Please mark this note as a favorite using the Star button.", testModels: true)
+    }
+    func testDexter() {
+        if !practice { switchTarget() }
+        board.reset()
+        mode = .review
+        start("Click the Star button", testModels: true)
     }
     func switchTarget() {
         resetConversation()
@@ -437,7 +446,9 @@ final class Session: ObservableObject {
         prompt = ""
         start(text)
     }
-    func start(_ text: String, resuming: Bool = false, spoken: Bool = false, end: TimeInterval? = nil) {
+    func start(
+        _ text: String, resuming: Bool = false, spoken: Bool = false, end: TimeInterval? = nil, testModels: Bool = false
+    ) {
         let trace = LatencyTrace(practice: practice, voiceEnd: end)
         if !spoken && (listening || startingVoice) { stop(silent: true) }
         if ["stop", "cancel", "stop now"].contains(text.searchKey) {
@@ -472,7 +483,9 @@ final class Session: ObservableObject {
         let needsScreen = Command.parse(text)?.contains(where: { $0.needsLabels }) ?? true
         activeScreen = needsScreen ? live?.screen : nil
         let past = context
-        let config = options
+        var config = options
+        // Model checks must exercise the selected models, even with shortcuts on.
+        if testModels { config.preferExactLabels = false }
         drawer = .none
         log("person.fill", text)
         remember("User: " + text)

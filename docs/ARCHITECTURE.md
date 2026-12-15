@@ -15,6 +15,12 @@ The executable is a Swift Package Manager target. AppKit hosts a nonactivating S
 5. **Agent.swift** requests one action per observation. **Domain.swift** resolves a positive screen label ID or normalized coordinates from 0 to 1000 against the captured display. **Safety.swift** enforces the chosen mode in native code. Review is the default.
 6. **MacDesktop.swift** checks cancellation, foreground process, display, available Accessibility focus information and image patches near pointer targets. It dispatches only supported operations. The practice adapter in **Practice.swift** instead targets a self-contained note. A changed target, repeated planner action or step limit stops the run.
 
+### Exact labels
+
+**ExactLabel.swift** recognizes short, single-target English requests and checks the current observation. It uses broad search keys to detect collisions and only accepts a unique spelling after normalizing case and whitespace. It rejects duplicate IDs and invalid locations. It avoids shortcuts when Vision reaches the label count limit. A complete polite request with custom instructions still goes through the planner.
+
+For multi-step work, a model can select a target ID. To skip Dexter, the ID must match a control named in the request, without competing coordinates. A nonempty model explanation must also agree. Each step still passes through the usual review and desktop checks. For a polite, single-click request with a matching ID, OpenSkydive finishes after dispatch. If Dexter replaces that ID with a point on another label, the task stops before approval. An unlabeled point can fall back to the uniquely requested text, even when shortcuts are off.
+
 ## During speech
 
 **SpeechSource.swift** uses the installed locale with SpeechAnalyzer and SpeechTranscriber on macOS 26 when available. The fallback requires on-device recognition through SFSpeechRecognizer. One mic tap feeds a bounded queue. New results replace overlapping interim ranges. Cancelled recognizers lose their callbacks.

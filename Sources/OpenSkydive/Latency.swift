@@ -14,6 +14,7 @@ struct LatencyReport {
     var total: TimeInterval = 0
     var interrupted = false
     var reusedPlan = false
+    var exactLabels = 0
 
     var voiceToDispatch: TimeInterval? {
         guard let endpoint, let dispatch else { return nil }
@@ -34,6 +35,7 @@ struct LatencyReport {
         lines.append("Accepted → " + (interrupted ? "stop" : "end") + "   " + Self.ms(total))
         if reviewTime > 0 { lines.append("Includes approval wait   " + Self.ms(reviewTime)) }
         if reusedPlan { lines.append("Reused a local draft") }
+        if exactLabels > 0 { lines.append("Exact label matches   \(exactLabels)") }
         for (i, step) in steps.enumerated() {
             let parts = Phase.allCases.compactMap { phase in
                 step[phase].map { phase.rawValue + " " + Self.ms($0) }
@@ -75,6 +77,7 @@ final class LatencyTrace {
         if next == .observe { report.steps.append([:]) }
         phase = next
     }
+    func matchedLabel() { report.exactLabels += 1 }
     func reused() { report.reusedPlan = true }
     func proposed() {
         if report.proposal == nil { report.proposal = now() - accepted }

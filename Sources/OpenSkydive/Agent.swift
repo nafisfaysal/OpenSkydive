@@ -35,6 +35,9 @@ struct Agent {
         if direct?.isEmpty == true { return "All requested steps have already run." }
         let limit = min(24, max(1, options.limit))
         if let direct, direct.count > limit { throw DiveError("This request exceeds your \(limit)-step limit.") }
+        let polite =
+            direct == nil && skip == 0 && options.instructions.trimmed.isEmpty
+            ? ExactLabel.polite(goal) : nil
         var actions = [String]()
         var last: Intent?
         var repetitions = 0
@@ -49,8 +52,15 @@ struct Agent {
             try Task.checkCancellation()
             try Safety.check(scene)
             timing?.enter(.plan)
+            let single = index == 0 ? polite : nil
+            let candidate = next ?? single
+            let exact =
+                try options.preferExactLabels
+                ? candidate.flatMap { try ExactLabel.resolve($0, on: scene) } : nil
             var step: Step
-            if let next {
+            if let exact {
+                step = exact
+            } else if let next {
                 step = options.dexter && next.needsLabels ? next.step : try next.resolve(scene)
             } else {
                 progress("Planning step \(index + 1) · \(options.engine.rawValue)")
@@ -69,22 +79,55 @@ struct Agent {
                 guard !step.text.trimmed.isEmpty else { throw DiveError("The planner returned an empty answer.") }
                 return String(step.text.trimmed.prefix(1600))
             }
-            if options.dexter && step.action.targeted {
+            // A single, explicit click is complete once dispatched. Even when
+            // the planner and Dexter are forced, asking for a second proposal
+            // can toggle the control back or incorrectly report a loop.
+            var requestedTarget: Target?
+            if let single, single.step.action == step.action, step.target > 0 {
+                let expected = exact ?? (try? ExactLabel.resolve(single, on: scene))
+                if expected?.target == step.target {
+                    requestedTarget = scene.targets.first { $0.id == step.target }
+                }
+            }
+            let checkPlan = options.preferExactLabels && options.dexter && next == nil && exact == nil
+            let confirmed = try checkPlan && ExactLabel.confirms(step, goal: goal, on: scene)
+            if exact != nil || confirmed {
+                timing?.matchedLabel()
+                if step.reason.isEmpty && !step.action.marker { step.reason = "Exact visible label" }
+            } else if options.dexter && step.action.targeted {
                 timing?.enter(.target)
                 do { step = try await locate(step, direct: next, on: scene, using: targeting) } catch let failure
                     as DiveError
                 {
                     try Task.checkCancellation()
                     // A single, exact OCR match is the only allowed fallback.
-                    guard let next, let name = next.name, let match = try? scene.find(name),
-                        match.label.searchKey == name.searchKey, next.destination == nil
+                    guard let next, let name = next.name, next.destination == nil,
+                        let match = try? ExactLabel.match(name, on: scene)
                     else { throw failure }
-                    step = try next.resolve(scene)
+                    step = next.step
+                    step.target = match.id
+                    timing?.matchedLabel()
                     step.reason = "Dexter did not resolve this target. Using the exact visible label."
                     progress("Using the exact label for “\(name)”")
                 }
             }
             var intent = try step.resolved(on: scene)
+            // Vision bounds cover text, not the entire button. A visual
+            // prediction on an unlabeled icon can use the unique requested
+            // text instead. A point on a different label is a conflict.
+            if let requestedTarget, let point = intent.start, point.id == 0,
+                !requestedTarget.contains(point.center) || point.label != requestedTarget.label
+            {
+                guard !scene.targets.contains(where: { $0.contains(point.center) }) else {
+                    throw DiveError("The predicted point missed the requested label. Check the target and try again.")
+                }
+                step.target = requestedTarget.id
+                step.x = -1
+                step.y = -1
+                step.reason = "The predicted point had no label. Using the exact visible label."
+                intent = try step.resolved(on: scene)
+                timing?.matchedLabel()
+            }
             if options.mode == .guide { intent = Safety.guide(intent) }
             if direct == nil, let last, intent.repeats(last) {
                 repetitions += 1
@@ -122,6 +165,8 @@ struct Agent {
                 }
             } else if intent.action.marker {
                 return !intent.text.isEmpty ? intent.text : (!intent.reason.isEmpty ? intent.reason : entry)
+            } else if requestedTarget != nil {
+                return "Finished · \(entry)"
             }
             timing?.enter(.settle)
             try await sleepMS(options.pace.settle)

@@ -117,6 +117,7 @@ struct Target: Equatable {
     let label: String
     let bounds: CGRect
     var center: CGPoint { CGPoint(x: bounds.midX, y: bounds.midY) }
+    func contains(_ point: CGPoint) -> Bool { bounds.insetBy(dx: -3, dy: -3).contains(point) }
 }
 struct Scene {
     var app: String
@@ -143,7 +144,7 @@ struct Scene {
         let p = CGPoint(
             x: bounds.minX + CGFloat(x) / 1000 * (bounds.width - 1),
             y: bounds.minY + CGFloat(y) / 1000 * (bounds.height - 1))
-        let label = targets.first { $0.bounds.insetBy(dx: -3, dy: -3).contains(p) }?.label
+        let label = targets.first { $0.contains(p) }?.label
         return Target(
             id: 0, label: label ?? "(\(x), \(y))", bounds: CGRect(x: p.x - 1, y: p.y - 1, width: 2, height: 2))
     }

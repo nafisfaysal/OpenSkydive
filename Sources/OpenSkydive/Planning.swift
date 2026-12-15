@@ -10,6 +10,7 @@ struct Options {
     var instructions = ""
     var limit = 12
     var dexter = false
+    var preferExactLabels = false
 }
 
 struct Request {

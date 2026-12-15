@@ -157,6 +157,14 @@ struct Preferences: View {
         }
         group {
             row(
+                "bolt", "Prefer exact labels",
+                detail:
+                    "Skip model calls for simple requests when one visible label matches. Clicks still need approval on your Mac."
+            ) {
+                Toggle("Prefer exact labels", isOn: $s.preferExactLabels).labelsHidden().controlSize(.small)
+            }
+            Divider()
+            row(
                 "scope", "Dexter-1 visual targeting",
                 detail: Dexter.installed
                     ? "Uses Python and MLX from .runtime to locate controls. Enable only if you trust this installation."
@@ -166,12 +174,7 @@ struct Preferences: View {
                     .disabled(!Dexter.installed)
             }
             if s.useDexter {
-                Button("Test on note") {
-                    if !s.practice { s.switchTarget() }
-                    s.board.reset()
-                    s.mode = .review
-                    s.start("Click the Star button")
-                }.buttonStyle(Pill()).padding(.leading, 30)
+                Button("Test on note", action: s.testDexter).buttonStyle(Pill()).padding(.leading, 30)
             }
         }
         group {
