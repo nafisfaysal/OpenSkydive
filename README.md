@@ -32,7 +32,7 @@ Press **Escape twice** to stop. This cannot undo actions already taken.
 The current build runs on macOS 14 or later and requires Xcode 26 or newer to compile.
 
 ```sh
-git clone --branch feature/realtime-voice https://github.com/nafisfaysal/OpenSkydive.git
+git clone https://github.com/nafisfaysal/OpenSkydive.git
 cd OpenSkydive
 ./scripts/build.sh
 open dist/OpenSkydive.app
