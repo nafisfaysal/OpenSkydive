@@ -103,33 +103,38 @@ OpenSkydive can run locally without a ChatGPT account or API key. On Apple silic
 
 **Settings → Model** also offers Apple Intelligence, Ollama and the OpenAI API. If you opt into the OpenAI API, each planning request includes an image of the entire selected display and task context. [See how data is handled](SECURITY.md#data-flow).
 
+**[Prefer exact labels](docs/GUIDE.md#exact-labels)** is on by default. Try *“Could you click the Star button?”* in Practice. With one matching label, OpenSkydive skips both model calls. Desktop clicks still require approval.
+
 ## Performance
 
 We timed how long it took to star the **Practice** note on an Apple M4 Pro with 48 GB of memory running macOS 26.6.2. We used **Fast** action speed and stopped the clock when the note’s state changed.
 
 ### Voice
 
-We replayed the same synthesized *“Click Star”* through Apple’s on-device speech recognizer. All 20 trials starred the note exactly once.
+We replayed two synthetic requests through Apple’s on-device recognizer. All 30 trials starred the note exactly once.
 
-| Listening mode | Timer starts at | Median | Range |
-| --- | --- | ---: | ---: |
-| Hold to talk | Simulated key release | **94 ms** | 85–101 ms |
-| Continuous | Last voiced audio | **761 ms** | 743–766 ms |
+| Request | Listening mode | Timer starts at | Median to change |
+| --- | --- | --- | ---: |
+| “Click Star” | Hold to talk | Simulated release | **104.5 ms** |
+| “Click Star” | Continuous | Last voiced audio | **767 ms** |
+| “Could you click the Star button?” | Continuous | Last voiced audio | **901 ms** |
 
-Hold to talk skips the wait for silence. These tests used a direct command and excluded microphone startup, physical key events, screen capture, model planning and human approval. Live desktop latency will vary.
+Hold to talk skips the wait for silence. These trials used the note’s built-in labels and excluded microphone startup, physical key events, screen capture, model planning and human approval. Live desktop latency will vary.
 
-### Text
+### Text to first change
 
-With the models already loaded, median time from text acceptance to the first change fell **54% with Qwen** and **34% with Qwen + Dexter**. We tested the two builds in separate sessions on the same Mac.
+We switched **Prefer exact labels** off and on in the same build with Qwen and Dexter enabled. Each row compares ten pairs of warm runs. We reversed the order on alternate runs.
 
-| Method | Warm trials per build | [Earlier build](https://github.com/nafisfaysal/OpenSkydive/tree/e548a1137d6efb96fe3cd70e28df8472a46c31cf) | [Voice update](https://github.com/nafisfaysal/OpenSkydive/tree/f54adba797a7934fac6ccb942873f0d86002d92a) |
+| Request | Off | On | Less time |
 | --- | ---: | ---: | ---: |
-| Direct command with known labels | 30 | 65 ms | **65 ms** |
-| Direct command with Apple Vision OCR | 30 | 79 ms | **81 ms** |
-| Qwen with known labels | 10 | 1.26 s | **575 ms** |
-| Qwen + Dexter | 10 | 2.89 s | **1.91 s** |
+| “Could you click the Star button?” | 2.66 s | **87 ms** | 97% |
+| “Please mark this note as a favorite using the Star button.” | 2.99 s | **834 ms** | 72% |
 
-On the first run, loading Qwen and Dexter and starring the note took **7.71 s**. [See the test setup, completion times and reproduction steps](docs/TESTING.md#latency).
+The first request used Apple Vision to read the rendered note. With the setting off, Dexter pointed outside the text and the app fell back to the label. Enabling the setting let OpenSkydive use the same label without calling either model.
+
+The second request used the note’s built-in labels. Qwen still planned the click and checked the result, but the matching label saved a Dexter call.
+
+All 40 runs starred the note exactly once. These medians start when OpenSkydive accepts the text. They exclude speech recognition, live desktop capture and approval. [See the full results and rerun the tests](docs/TESTING.md#latency).
 
 ## How it compares
 

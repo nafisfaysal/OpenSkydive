@@ -23,26 +23,27 @@ TEST_MLX=1 ./scripts/test.sh
 ./scripts/check-app.sh --dexter-test --qwen-test
 ```
 
-The Qwen and Dexter test expects exactly one click on Star, a changed note and a second planning pass. It fails if the app silently falls back to the label instead of using Dexter.
+The Qwen and Dexter check forces both models and expects exactly one click on Star, a changed note and a second planning pass. It fails if the app silently falls back to the label. Separate tests check the shortcut with ambiguous labels, declined approval, stale state, custom instructions, restricted apps and Guide mode.
 
 To check the Apple planner on a Mac with Apple Intelligence available, run `TEST_NATIVE=1 ./scripts/test.sh`. The test asks the system model to locate a label in a synthetic scene. Inspect the skipped count if the service is unavailable.
 
 ## Latency
 
-These are practice-note measurements on one M4 Pro with 48 GB of memory, macOS 26.6.2 and Fast pace. Each successful trial had to star the note exactly once. The endpoint is a change in the note’s state. Rendering, human approval and other apps can add time.
+We ran [this build](https://github.com/nafisfaysal/OpenSkydive/tree/6a7bc3193d85a55789f81d0a1af6a35d06480947) on an M4 Pro with 48 GB of memory, macOS 26.6.2 and Fast pace. Each successful trial had to star the Practice note exactly once. The endpoint is a change in the note’s state. Rendering, human approval and other apps can add time.
 
 ### Speech replay
 
-The test sends the same synthetic US English “Click Star” through Apple’s installed SpeechTranscriber in 20 ms blocks at normal speed. It runs the direct command on the note. Each of ten paired runs used a fresh test process. All 20 commands succeeded.
+We played synthetic US English speech through Apple’s installed SpeechTranscriber in 20 ms blocks at normal speed. Each of ten test processes ran all three cases on fresh notes. All [30 trials](benchmarks/speech.csv) succeeded. The polite request must match an exact label without calling a planner.
 
-| Listening mode | Start of measurement | Median to acceptance | Median to note change | Range to change |
-| --- | --- | ---: | ---: | ---: |
-| Continuous | Last voiced audio | 700 ms | 761 ms | 743–766 ms |
-| Hold to talk | Simulated release | 30 ms | 94 ms | 85–101 ms |
+| Request | Listening mode | Start | Median to acceptance | Median to change | Range to change |
+| --- | --- | --- | ---: | ---: | ---: |
+| Click Star | Hold to talk | Simulated release | 40 ms | 104.5 ms | 99–168 ms |
+| Click Star | Continuous | Last voiced audio | 704.5 ms | 767 ms | 765–772 ms |
+| Could you click the Star button? | Continuous | Last voiced audio | 835.5 ms | 901 ms | 894–904 ms |
 
-Release happened 19–23 ms after the last voiced audio. The hold test calls the release handler when the audio file ends. Both tests exclude microphone startup, physical recording, keyboard delivery, screen capture, OCR and model planning. These figures describe a single short utterance. They cannot establish latency for live desktop tasks.
+The hold test calls the release handler at the end of the audio file, 19–23 ms after the last voiced audio. The CSV measures acceptance and change from release for the hold row and from the last voiced audio for both continuous rows. These tests use built-in labels. They exclude microphone startup, physical recording, keyboard delivery, screen capture, OCR and model planning.
 
-On macOS 26 with the US English speech asset and Samantha voice installed, run the following command. The test skips if those assets are unavailable. It never requests microphone access.
+On macOS 26 with the US English speech asset and Samantha voice installed, run the following command once for each set of three trials. The test skips if those assets are unavailable. It never requests microphone access.
 
 ```sh
 TEST_SPEECH=1 ./scripts/test.sh --filter SpokenPracticeTests
@@ -50,16 +51,27 @@ TEST_SPEECH=1 ./scripts/test.sh --filter SpokenPracticeTests
 
 ### Text to first change
 
-The benchmark starts as the agent accepts a text request. Direct commands use “Click Star”. Planner trials ask the model to mark the note as a favorite using the Star button. The OCR path renders a 928 × 268 image of the note and reads it with Apple Vision. Qwen uses the note’s known labels. Dexter also sees the rendered note.
+The timer starts when the agent receives text. **First change** ends when the Practice note becomes starred. **Completion** includes any subsequent planning and result check. The test uses three requests.
+
+- **Direct** uses “Click Star” with the note’s built-in labels or Apple Vision OCR.
+- **Polite** uses “Could you click the Star button?” with Vision OCR on a 928 × 268 rendering. A named click finishes after one action. With shortcuts on, the label must resolve without either model.
+- **Favorite** uses “Please mark this note as a favorite using the Star button.” with the note’s built-in labels. Qwen must plan and check the result with shortcuts on and off. With shortcuts on, the match must avoid Dexter. The Qwen-only control disables Dexter entirely.
 
 | Path | Warm trials | Median to first change | Median to completion |
 | --- | ---: | ---: | ---: |
-| Direct command with known labels | 30 | 65 ms | 65 ms |
-| Direct command with OCR | 30 | 81 ms | 81 ms |
-| Qwen with known labels | 10 | 575 ms | 1.42 s |
-| Qwen with Dexter | 10 | 1.91 s | 2.80 s |
+| Direct command · known labels | 30 | 65 ms | 65 ms |
+| Direct command · Vision | 30 | 89 ms | 89 ms |
+| Polite request · Vision · shortcuts off | 10 | 2.66 s | 2.66 s |
+| Polite request · Vision · shortcuts on | 10 | 87 ms | 87 ms |
+| Favorite request · known labels · Qwen only | 10 | 858 ms | 1.90 s |
+| Favorite request · known labels · shortcuts off | 10 | 2.99 s | 3.96 s |
+| Favorite request · known labels · shortcuts on | 10 | 834 ms | 1.96 s |
 
-All 80 warm trials succeeded. The first combined run took 7.71 seconds to change the note with both model processes starting cold. Trial zero is excluded from warm medians. The two planner paths alternate order. Completion includes the model’s follow-up check. These tests run without the microphone or a speculative plan.
+All [110 warm trials](benchmarks/targeting.csv) produced the expected model calls and starred the note exactly once. The harness created a fresh note for each run and reversed the order on alternate runs. The first combined run took 12.32 seconds to change the note with both model processes starting cold. Trial zero is excluded from all warm medians.
+
+Qwen and Dexter were enabled in both halves of each pair. With shortcuts off, Dexter returned a point outside the text on all ten polite requests. OpenSkydive then used the uniquely requested label. With shortcuts on, it went straight to that label. In the CSV, `exact` counts label matches, including fallbacks, and `passes` counts Dexter predictions.
+
+The benchmark excludes the microphone, live desktop capture, human approval and speculative planning. Timings for other tasks will vary.
 
 ```sh
 mkdir -p .build
@@ -67,7 +79,7 @@ STUDY=1 TEST_MLX=1 ./scripts/test.sh --filter LatencyStudy > .build/latency.log
 python3 scripts/summarize-latency.py .build/latency.log .build/latency.csv
 ```
 
-Omit `TEST_MLX=1` for direct and OCR trials only. Set `SAMPLES` to change the number of warm planner trials. The CSV includes all trials and times in milliseconds. Use `change` for the first note change and `total` for completion. In the app, [Activity](GUIDE.md#reading-your-timings) separates proposal, dispatch, action return and review wait.
+Omit `TEST_MLX=1` for direct and OCR trials only. Set `SAMPLES` to change the number of warm pairs. The script also reports the median of the paired differences. The README compares the two medians for each request. The CSV includes all trials and times in milliseconds. Use `change` for the first note change and `total` for completion. In the app, [Activity](GUIDE.md#reading-your-timings) separates proposal, dispatch, action return and review wait.
 
 ## Manual checks
 
