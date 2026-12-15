@@ -1,46 +1,33 @@
+<h1 align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/visuals/canopy-dark.jpg">
+    <img src="docs/visuals/canopy-light.jpg" width="100%" alt="OpenSkydive · Talk to your Mac. Guide circles Star on the Sunday ideas note.">
+  </picture>
+</h1>
+
 <p align="center">
-  <img src="Resources/Canopy.svg" width="92" height="92" alt="">
-</p>
-<h1 align="center">OpenSkydive</h1>
-<p align="center">
-  <strong>Talk to your Mac. Stay in control of every click.</strong><br>
-  An open-source alternative to <a href="https://openai.com/index/meet-skydive/">OpenAI Skydive</a> for macOS.
+  <strong>An open-source alternative to <a href="https://openai.com/index/meet-skydive/">OpenAI Skydive</a> for macOS.</strong><br>
+  Speak or type a request. OpenSkydive reads your screen, shows you the target and asks before it clicks.
 </p>
 
 <p align="center">
-  <a href="#why-openskydive">Why OpenSkydive?</a> ·
   <a href="#quick-start">Quick start</a> ·
+  <a href="#how-it-works">How it works</a> ·
   <a href="#choose-your-models">Models &amp; API keys</a> ·
   <a href="#performance">Performance</a> ·
   <a href="#screenshots">Screenshots</a> ·
-  <a href="#roadmap-and-help-wanted">Help wanted</a> ·
-  <a href="SECURITY.md">Privacy</a>
-</p>
-
-Say **“Circle Star”** and OpenSkydive shows you the button. Say **“Click Star”** and it previews the desktop click for your approval. You can also type a request or chain steps together.
-
-<p align="center">
-  <img src="docs/previews/practice.gif" width="510" alt="OpenSkydive circles Star, stars the sample note, changes its color and marks the Color button.">
-  <br>
-  <sub>Practice mode · Scripted text commands in the app, played back at an edited pace.</sub>
+  <a href="#roadmap-and-help-wanted">Help wanted</a>
 </p>
 
 ## Why OpenSkydive?
 
-- **Run locally without an API key or subscription.** Speech recognition and text detection run on your Mac. Direct commands work without downloading a planner.
-- **Skip model calls for simple actions.** “Click Star” changed the Practice note in **88 ms** from accepted text, including Apple Vision OCR. That’s the median of 30 warm runs on an M4 Pro. [See exactly what we timed](#performance).
-- **Choose the model for the task.** Use Apple Intelligence, Qwen or Ollama locally. Bring your own OpenAI, Anthropic Claude or Google Gemini key for cloud vision.
-- **Decide what the app can do.** Start on a built-in note, then choose a desktop mode. Press **Escape twice** or use **Stop** to interrupt a task. Stopping cannot undo completed actions.
+**Start free on your Mac.** Speech recognition and text detection run locally. Commands like `Circle Star` and `Click Star` work without an account, API key or model download. In [30 warm Practice trials](#performance), the median time from accepting `Click Star` as text to changing the note was **88 ms**, including Apple Vision OCR.
 
-| Desktop mode | What happens when you ask for help |
-| --- | --- |
-| **Guide** | OpenSkydive explains, points or draws on the screen. You make the changes. |
-| **Review** · default | You check each proposed input and choose **Allow once** or **Cancel**. |
-| **Assist** | The app can navigate, scroll and open an explicitly named app. Clicks, drags and typing still need approval. |
+**Choose where to plan.** For broader requests, use Apple Intelligence, Qwen or Ollama locally. You can also connect OpenAI, Anthropic Claude or Google Gemini. [Cloud sharing](SECURITY.md#data-flow) is off by default.
 
 ## Quick start
 
-The app runs on macOS 14 or later. To build from source, use a Mac with Xcode 26 or newer. Look for the parachute in the menu bar after launch.
+The app runs on macOS 14 or later. Building from source requires Xcode 26 or newer.
 
 ```sh
 git clone https://github.com/nafisfaysal/OpenSkydive.git
@@ -49,11 +36,75 @@ cd OpenSkydive
 open dist/OpenSkydive.app
 ```
 
-1. **Try the sample note.** Choose **Practice** and press play. The title changes to *Sunday ideas* and the note gets a star. This demo needs no account, model download or desktop permissions.
-2. **Try your own instruction.** Press **Reset**, then type `Draw an arrow from Title to Star`. Use **Clear marks** to remove the arrow.
-3. **Move to the desktop.** Choose **Use Mac → Guide**. In **Settings → Access**, enable Screen Recording and try `Circle File` with a File menu visible. Enable Accessibility when you want to send input. Voice also needs Microphone and Speech Recognition.
+<table>
+  <tr>
+    <td width="52%" align="center" valign="middle">
+      <img src="docs/previews/practice.gif" width="100%" alt="OpenSkydive circles Star, stars the sample note, changes its color and marks the Color button.">
+      <br><sub>Practice · Scripted text commands at an edited pace</sub>
+    </td>
+    <td width="48%" valign="middle">
+      <strong>Try the Sunday ideas note</strong>
+      <p>Click the parachute in the menu bar. Choose <strong>Practice</strong> and press play to rename and star the sample note. Desktop permissions aren’t needed.</p>
+      <p>Press <strong>Reset</strong> and try these requests in Review.</p>
+      <ol>
+        <li><code>Circle Star</code></li>
+        <li><code>Click Star then click Color</code></li>
+        <li><code>Circle Color</code></li>
+      </ol>
+      <a href="docs/GUIDE.md#your-first-task">More commands to try</a>
+    </td>
+  </tr>
+</table>
 
-Press **Control + Option + Space** to hide or reopen the panel. [First task and shortcuts](docs/GUIDE.md#your-first-task) · [See the interface](#screenshots)
+To try the desktop, choose **Use Mac → Guide**. In **Settings → Access**, enable Screen Recording and try `Circle File` with a File menu visible. Enable Accessibility for desktop input. Voice also needs Microphone and Speech Recognition.
+
+## How it works
+
+Imagine Finder is open and **Downloads** appears once in its sidebar. Say or type `Click Downloads`. In **Review**, OpenSkydive can match the label locally and show you the proposed click. Choose **Allow once** and the app checks that the target is still there before clicking.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/visuals/architecture-dark.jpg">
+  <img src="docs/visuals/architecture-light.jpg" width="100%" alt="Typed or transcribed requests and screen labels feed a direct match or a planner. In Review, approval and target checks precede a desktop click. Further steps use a fresh observation.">
+</picture>
+
+**Under the hood**, SwiftUI and AppKit run the menu bar panel. ScreenCaptureKit supplies frames for visual tasks. Apple Vision turns visible text into numbered labels. The Swift agent can use a direct command, resolve a unique label or ask your chosen planner for one step. Optional Dexter can refine the target locally. Practice uses its own note and skips desktop approval.
+
+[Explore the architecture](docs/ARCHITECTURE.md) · [Follow a click through the code](docs/ARCHITECTURE.md#trace-a-click) · [See the agent loop](Sources/OpenSkydive/Agent.swift)
+
+### Choose how much to delegate
+
+| Desktop mode | What happens when you ask for help |
+| --- | --- |
+| **Guide** | OpenSkydive explains, points or draws on the screen. You make the changes. |
+| **Review** · default | Check each proposed input and choose **Allow once** or **Cancel**. |
+| **Assist** | The app can navigate, scroll and open an explicitly named app. Clicks, drags and typing still need approval. |
+
+Press **Escape twice** or use **Stop** to interrupt a task. Stopping cannot undo completed actions. [See the review controls](#screenshots) · [Read the safety notes](SECURITY.md)
+
+## Try a voice command
+
+In **Practice**, focus the panel and hold **Control + Option + V**. Wait for the microphone indicator, say *“Click Star”* and release V. For continuous listening, press **Command + D**. Speaking again can interrupt a running task.
+
+On the desktop, the **Canopy** control shows when OpenSkydive is listening, thinking or working.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/previews/compact-listening.png">
+    <img src="docs/previews/light/compact-listening.jpg" width="32%" alt="Listening to a request to show Star">
+  </picture>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/previews/compact-thinking.png">
+    <img src="docs/previews/light/compact-thinking.jpg" width="32%" alt="Thinking while reading the screen">
+  </picture>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/previews/compact-working.png">
+    <img src="docs/previews/light/compact-working.jpg" width="32%" alt="Working on a request to point to Star">
+  </picture>
+</p>
+
+Under **Settings → Live**, you can require the word **“Canopy”** before continuous commands or let OpenSkydive prepare the screen while you speak. Preparation is off by default. It can draft a first step locally, then checks the screen again after you finish. Anyone can say the name. Use hold to talk in a shared room.
+
+Press **Control + Option + Space** to hide or reopen the panel. [Voice and interruption behavior](docs/GUIDE.md#listening-and-interruptions) · [All shortcuts](docs/GUIDE.md#shortcuts-and-voice)
 
 ## Choose your models
 
@@ -92,17 +143,23 @@ Start in **Practice** with a clean sample note. Choose a provider under **Settin
 
 The [automated provider tests](docs/TESTING.md#model-providers) simulate cloud and Ollama replies. Live account access, charges and model quality depend on your setup. [Add support for another provider](CONTRIBUTING.md#add-a-model-provider).
 
-## Try a voice command
-
-In **Practice**, focus the panel and hold **Control + Option + V**. Wait for the microphone indicator, say *“Click Star”* and release V. For continuous listening, press **Command + D**. Speaking again can interrupt a running task.
-
-Under **Settings → Live**, you can require the word **“Canopy”** before continuous commands or let OpenSkydive prepare the screen while you speak. Preparation is off by default. It can draft a first step locally, then checks the screen again after you finish. Anyone can say the name. Use hold to talk in a shared room. [Voice and interruption behavior](docs/GUIDE.md#listening-and-interruptions)
-
 ## Performance
+
+The same request can take different routes. With **Prefer exact labels** on, “Could you click the Star button?” took **85 ms** to change the Practice note. With it off, Qwen planned the click and Dexter looked for the target. That took **2.49 s**.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/visuals/latency-dark.jpg">
+  <img src="docs/visuals/latency-light.jpg" width="100%" alt="Median time from accepted text to the note changing. With exact labels off and on, the polite click took 2.49 s and 85 ms. The favorite request took 2.64 s and 509 ms.">
+</picture>
+
+All **110 warm Practice trials** starred the note exactly once. We used an M4 Pro with 48 GB of memory running macOS 26.6.2. The text tests include the action at Fast pace and exclude speech, desktop capture and approval. The first run with Qwen and Dexter starting cold took **14.64 s** to change the note.
+
+[Reproduce the measurements](docs/TESTING.md#text-to-first-change) · [Raw timings](docs/benchmarks/targeting-compact.csv) · [Read your own timings](docs/GUIDE.md#reading-your-timings)
 
 ### From text to a changed note
 
-On an M4 Pro with 48 GB of memory running macOS 26.6.2, **all 110 warm Practice trials** starred the note exactly once. These medians start when the app accepts text and include the action at Fast pace. They exclude speech, desktop capture and approval.
+<details>
+<summary>All seven paths, from direct commands to Qwen and Dexter</summary>
 
 | Request | How OpenSkydive found Star | Warm runs | Median to change |
 | --- | --- | ---: | ---: |
@@ -114,7 +171,9 @@ On an M4 Pro with 48 GB of memory running macOS 26.6.2, **all 110 warm Practice 
 | Same favorite request | Qwen and Dexter enabled, exact labels off | 10 | **2.64 s** |
 | Same favorite request | Qwen and Dexter enabled, exact labels on | 10 | **509 ms** |
 
-With exact labels on, Qwen still planned the favorite request. A unique match let it skip Dexter. The full task took **1.30 s** including Qwen’s check of the result. In a separate cold start with both Qwen and Dexter loading, the first change took **14.64 s**. [All seven paths and test procedure](docs/TESTING.md#text-to-first-change) · [Raw timings](docs/benchmarks/targeting-compact.csv)
+For the favorite request, Qwen still planned the step. The exact match let it skip Dexter. The full task took **1.30 s** including Qwen’s check of the result.
+
+</details>
 
 ### From speech to a changed note
 
