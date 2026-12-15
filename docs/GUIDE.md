@@ -99,7 +99,16 @@ On Apple silicon, install [uv](https://docs.astral.sh/uv/) and run either or bot
 ./scripts/setup-dexter.command
 ```
 
-Reopen the app and choose **Practice → Try on note**. Qwen plans the action and Dexter finds the Star button. You can also choose Qwen and switch Dexter on independently under **Settings → Model**. Model selections reset when you quit.
+Quit and reopen `dist/OpenSkydive.app` after installing. The app searches for the local runtime relative to its location. If you move just the app elsewhere, it may stop finding the models. The planner selection resets when you quit.
+
+| Installed | How to check it in Practice |
+| --- | --- |
+| Apple Intelligence | In **Settings → Model → Planner**, choose **Apple Intelligence**. Check the availability message and try the [planner check](#check-a-planner). If the system model is unavailable, explicit commands still work. |
+| Qwen only | Select **Qwen · MLX**. Look for **Qwen3 4B is installed**. Use the [planner check](#check-a-planner) to exercise Qwen without Dexter. |
+| Dexter only | Turn on **Settings → Model → Dexter-1 visual targeting**. Select **Test on note** to try locating Star. Dexter finds controls for a command or planner. |
+| Both MLX models | In **Practice**, wait for the app to become idle and press **Reset** if a result is showing. Choose **Try on note** in the **Qwen + Dexter** row. The app asks Qwen to plan a click, Dexter to locate Star and Qwen to check the result. |
+
+[See the model screens](../README.md#screenshots).
 
 [Qwen3 4B](https://huggingface.co/mlx-community/Qwen3-4B-Instruct-2507-4bit) proposes a step from the text. [Dexter-1 0.8B](https://huggingface.co/SteelmanLabs/Dexter-1-0.8B) takes a target description and images, then returns a point. Swift checks the step and enforces the active mode. The models and helper software have [separate licenses](../THIRD_PARTY.md).
 
@@ -107,21 +116,59 @@ Reopen the app and choose **Practice → Try on note**. Qwen plans the action an
 
 Choose **Settings → Model → Planner**. Direct commands such as `Circle Color` work without a paid account. For local planning, choose Apple Intelligence, Qwen or a local Ollama model.
 
-**Ollama** connects to `127.0.0.1:11434`. Start [Ollama](https://ollama.com/) and install a local vision model that supports structured responses, for example `ollama pull qwen3-vl:4b`. Enter that model name in Settings. Check how your server handles requests.
+### Ollama
+
+1. Start [Ollama](https://ollama.com/) on this Mac. OpenSkydive uses `http://127.0.0.1:11434/api/chat`.
+2. Run `ollama pull qwen3-vl:4b` to install the [example model](https://ollama.com/library/qwen3-vl:4b). Use `ollama list` to confirm the installed name and tag.
+3. Choose **Ollama** under **Settings → Model → Planner** and enter `qwen3-vl:4b` in the model field. To switch, enter the exact tag of another installed vision model that supports structured responses.
+4. Try the [planner check](#check-a-planner). The app sends images and text to your local server. Check your server’s logging and forwarding settings before using it with private content.
 
 ### Cloud setup
 
 | Planner | Default model ID | Environment variable |
 | --- | --- | --- |
 | [OpenAI](https://platform.openai.com/api-keys) | `gpt-5.4-mini` | `OPENAI_API_KEY` |
-| [Anthropic Claude](https://platform.claude.com/) | `claude-haiku-5-5` | `ANTHROPIC_API_KEY` |
+| [Anthropic Claude](https://platform.claude.com/settings/keys) | `claude-haiku-5-5` | `ANTHROPIC_API_KEY` |
 | [Google Gemini](https://aistudio.google.com/apikey) | `gemini-3.5-flash-lite` | `GEMINI_API_KEY` |
 
-1. Switch to **Practice** before setting up sharing. Select the provider in **Settings → Model** and check that your account has access to the displayed model. You can substitute a model ID from that provider if it accepts images and structured JSON. Enter a bare model ID, without a URL or `models/` prefix.
+1. Switch to **Practice** before setting up sharing. For a clean test, use **Activity → Clear session** and check **Settings → Model → Custom instructions**. Select the provider in **Settings → Model** and check that your account has access to the displayed model. You can substitute a model ID from that provider if it accepts images and structured JSON. Enter a bare model ID, without a URL or `models/` prefix.
 2. Enter the matching API key in the secure field or set its environment variable before launching the app. Each provider has its own key. Model IDs are saved on this Mac. Keys stay in memory until you forget them or quit. **Forget key** clears the current in-app copy. A key set in the environment can load again at the next launch.
 3. Review [what gets shared](../SECURITY.md#data-flow). Turn on **Share with … for this session**. Switching between Practice and your desktop, changing providers, editing the key or model, hiding the panel or clearing the session turns sharing off.
-4. In the Practice note, ask `What color is this note?` to exercise the planner. That sends the sample note and your request to the selected service and may incur a charge. To test offline instead, turn off sharing and try `Circle Color`.
+4. Press **Done** and run the [planner check](#check-a-planner). A cloud request may incur a charge. To test the interface offline, turn sharing off and type `Circle Color` instead.
 
-Each cloud planning request can include an image of the **entire selected display** on your Mac, even in Guide mode. It also includes screen labels, the current request, custom instructions and recent context. Hide private windows and notifications before allowing access. Spoken requests are transcribed on device. The cloud planner receives confirmed text. The microphone audio stays on your Mac.
+**What leaves the Mac.** Each cloud planning request can include an image of the **entire selected display** on your Mac, even in Guide mode. It also includes screen labels, the current request, custom instructions and recent context. Hide private windows and notifications before allowing access. Spoken requests are transcribed on device. The cloud planner receives confirmed text. The microphone audio stays on your Mac.
+
+**What stays in the session.** Hiding the panel, editing the key or switching sharing off can leave earlier turns in memory. Those turns can be included when you re-enable sharing with the same provider. **Reset** restores the sample note. Use **Activity → Clear session** to clear history. Custom instructions are saved separately. [Read the privacy guide](../SECURITY.md#data-flow).
+
+### Use an environment variable
+
+The in-app key field is the simplest option. For a terminal launch, quit any running copy first. Export the matching variable from your usual secret manager, then run the executable from the repository root in that same shell.
+
+```sh
+./dist/OpenSkydive.app/Contents/MacOS/OpenSkydive
+```
+
+OpenSkydive reads variables from its launch environment. It has no `.env` loader. A Finder launch may have a different environment. Keep keys out of terminal history, saved custom instructions, screenshots and issues. Setting a variable does not enable sharing.
+
+### Check a planner
+
+Use **Practice** and click **Reset**. Select the planner and turn off Dexter for this check. If you chose a cloud provider, confirm sharing for the sample note first.
+
+1. Ask `What color is this note?` A fresh note is peach. This question needs a planner.
+2. Click **Color** yourself and repeat the question. The note should now be blue. This checks whether the planner recognizes the current state.
+3. Mute the microphone, open **Activity** and expand **Timing details** to inspect the most recent request. A direct command such as `Circle Color` can succeed without testing the planner.
+
+Each question can trigger a paid request when using the cloud. Use only a sample note with invented text.
+
+### Troubleshooting
+
+| Symptom | What to check |
+| --- | --- |
+| The app asks for permission again | Switching between Practice and the desktop clears cloud consent. Check the selected target and provider before sharing again. |
+| HTTP 401 or 403 | Check the selected provider, its key and the account’s access to the chosen model. |
+| HTTP 404 | Check the bare model ID. For Ollama, match the installed tag from `ollama list`. |
+| HTTP 429 | Check the provider’s rate limit, quota and billing before trying again. |
+| No valid action returned | Check image input and structured JSON support. Try the default model ID and a fresh Practice note. |
+| Local model is missing | Check the app location, the completed setup script and the selected planner. **Try on note** needs both MLX runtimes. |
 
 The [automated tests](TESTING.md#model-providers) use simulated responses for the three cloud APIs and Ollama. Model availability, pricing and live results depend on the provider.

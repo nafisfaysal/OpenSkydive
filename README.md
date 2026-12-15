@@ -8,37 +8,39 @@
 </p>
 
 <p align="center">
+  <a href="#why-openskydive">Why OpenSkydive?</a> ·
   <a href="#quick-start">Quick start</a> ·
-  <a href="#choose-your-models">Models</a> ·
+  <a href="#choose-your-models">Models &amp; API keys</a> ·
+  <a href="#performance">Performance</a> ·
   <a href="#screenshots">Screenshots</a> ·
-  <a href="#performance">Benchmarks</a> ·
-  <a href="docs/GUIDE.md">Guide</a> ·
+  <a href="#roadmap-and-help-wanted">Help wanted</a> ·
   <a href="SECURITY.md">Privacy</a>
 </p>
 
-OpenSkydive is a voice and screen agent for macOS. Say **“Circle Star”** to find the button. Say **“Click Star”** to use it. On your desktop, OpenSkydive previews the click and waits for your approval.
-
-**Run locally without an API key or subscription.** Use Apple Intelligence, Qwen or a local Ollama model. You can also bring your own OpenAI, Anthropic Claude or Google Gemini API key.
+Say **“Circle Star”** and OpenSkydive shows you the button. Say **“Click Star”** and it previews the desktop click for your approval. You can also type a request or chain steps together.
 
 <p align="center">
   <img src="docs/previews/practice.gif" width="510" alt="OpenSkydive circles Star, stars the sample note, changes its color and marks the Color button.">
   <br>
-  <sub>Practice mode · Scripted text commands in the real app, played back at an edited pace. No desktop access.</sub>
+  <sub>Practice mode · Scripted text commands in the app, played back at an edited pace.</sub>
 </p>
 
-## Choose how much to delegate
+## Why OpenSkydive?
 
-| Mode | What OpenSkydive does |
+- **Run locally without an API key or subscription.** Speech recognition and text detection run on your Mac. Direct commands work without downloading a planner.
+- **Skip model calls for simple actions.** “Click Star” changed the Practice note in **88 ms** from accepted text, including Apple Vision OCR. That’s the median of 30 warm runs on an M4 Pro. [See exactly what we timed](#performance).
+- **Choose the model for the task.** Use Apple Intelligence, Qwen or Ollama locally. Bring your own OpenAI, Anthropic Claude or Google Gemini key for cloud vision.
+- **Decide what the app can do.** Start on a built-in note, then choose a desktop mode. Press **Escape twice** or use **Stop** to interrupt a task. Stopping cannot undo completed actions.
+
+| Desktop mode | What happens when you ask for help |
 | --- | --- |
-| **Guide** | Explains what you see and draws circles, arrows or labels on your screen. You make the changes. |
-| **Review** · default | Shows the next action and waits for **Allow once** before each desktop input. |
-| **Assist** | Handles basic navigation on its own. Clicks, drags and typing still need approval. |
-
-Press **Escape twice** to stop. This cannot undo actions already taken.
+| **Guide** | OpenSkydive explains, points or draws on the screen. You make the changes. |
+| **Review** · default | You check each proposed input and choose **Allow once** or **Cancel**. |
+| **Assist** | The app can navigate, scroll and open an explicitly named app. Clicks, drags and typing still need approval. |
 
 ## Quick start
 
-The current build runs on macOS 14 or later and requires Xcode 26 or newer to compile.
+The app runs on macOS 14 or later. To build from source, use a Mac with Xcode 26 or newer. Look for the parachute in the menu bar after launch.
 
 ```sh
 git clone https://github.com/nafisfaysal/OpenSkydive.git
@@ -47,115 +49,249 @@ cd OpenSkydive
 open dist/OpenSkydive.app
 ```
 
-1. Choose **Practice** and press play. OpenSkydive renames and stars a sample note without a model download or desktop permissions.
-2. Choose **Use Mac**. In **Settings → Access**, enable Screen Recording to find controls and Accessibility to send input. Voice also needs Microphone and Speech Recognition.
-3. Try **Guide** in an app with a visible File menu. Say or type `Circle File`. Press **Control + Option + Space** to hide or reopen OpenSkydive.
+1. **Try the sample note.** Choose **Practice** and press play. The title changes to *Sunday ideas* and the note gets a star. This demo needs no account, model download or desktop permissions.
+2. **Try your own instruction.** Press **Reset**, then type `Draw an arrow from Title to Star`. Use **Clear marks** to remove the arrow.
+3. **Move to the desktop.** Choose **Use Mac → Guide**. In **Settings → Access**, enable Screen Recording and try `Circle File` with a File menu visible. Enable Accessibility when you want to send input. Voice also needs Microphone and Speech Recognition.
+
+Press **Control + Option + Space** to hide or reopen the panel. [First task and shortcuts](docs/GUIDE.md#your-first-task) · [See the interface](#screenshots)
 
 ## Choose your models
 
-**Start with a direct command.** OpenSkydive transcribes speech on your Mac and reads visible text with Apple Vision. With [Prefer exact labels](docs/GUIDE.md#exact-labels) on, a request like *“Could you click the Star button?”* can go straight to a unique match. For broader goals, choose a planner in **Settings → Model**.
+**Settings → Model → Planner** selects the model that decides the next step. For a simple request like `Click Star`, OpenSkydive can match the visible label directly. Keep [Prefer exact labels](docs/GUIDE.md#exact-labels) on to use that shortcut for supported polite requests too.
 
-| Planner | What it sees | Setup |
+### Local models
+
+| Planner | What it receives | How to start |
 | --- | --- | --- |
-| Apple Intelligence | Text and screen labels | Supported Mac with Apple Intelligence enabled on macOS 26+ |
-| Qwen3 4B | Text, screen labels and available control roles | [Install locally with MLX](docs/GUIDE.md#local-models) on Apple silicon |
-| Ollama | Image, text and labels | [Run a compatible vision model](docs/GUIDE.md#vision-providers) on this Mac |
-| OpenAI | Image, text and labels | [Responses API](docs/GUIDE.md#cloud-setup) |
-| Anthropic Claude | Image, text and labels | [Messages API](docs/GUIDE.md#cloud-setup) |
-| Google Gemini | Image, text and labels | [Gemini API](docs/GUIDE.md#cloud-setup) |
+| **Apple Intelligence** | Text and visible labels | Enable Apple Intelligence on a supported Mac running macOS 26+. Choose it in Settings. |
+| **Qwen · MLX** (Qwen3 4B) | Text, visible labels and available control roles | On Apple silicon, install [uv](https://docs.astral.sh/uv/getting-started/installation/), run `./scripts/setup-qwen.command` and reopen the app. |
+| **Ollama** | Image, text and labels | Start [Ollama](https://ollama.com/), run `ollama pull qwen3-vl:4b`, then enter `qwen3-vl:4b` in Settings. The server runs at `127.0.0.1:11434`. |
 
-[Dexter-1](https://huggingface.co/SteelmanLabs/Dexter-1-0.8B) is an optional local model for locating controls visually. You can use it alongside a planner.
+**Optional visual targeting.** [Dexter-1](https://huggingface.co/SteelmanLabs/Dexter-1-0.8B) helps locate a control in an image. With uv on Apple silicon, run `./scripts/setup-dexter.command`, reopen the app and turn on **Dexter-1 visual targeting**. Select **Test on note** to try Dexter. With both Qwen and Dexter installed, **Practice → Reset → Try on note** tests the pair.
 
-**Cloud sharing is off by default.** Each cloud planning request can send the entire selected display, instructions and recent context to that provider. API charges may apply. Changing providers, models or keys clears consent. [Check what leaves your Mac](SECURITY.md#data-flow).
+Run the setup commands from the repository root. Keep the app in `dist` so it can find the downloaded models. Budget about 9 GB for both MLX runtimes plus download caches. [Local setup](docs/GUIDE.md#local-models) · [Ollama setup](docs/GUIDE.md#ollama)
 
-## Screenshots
+To check a local planner, reset the Practice note and ask `What color is this note?` It should answer peach. [See the settings for all six planners](#screenshots).
 
-**Canopy** keeps the controls small while you work. Click the orb to expand it or press **Shift + Command + M** while the panel has focus. The microphone and display icons show what’s active. The square stops the session.
+### Cloud models and API keys
 
-<p align="center">
-  <img src="docs/previews/orb.png" width="10%" alt="Idle Canopy orb">
-  <img src="docs/previews/compact-listening.png" width="28%" alt="Listening to a request to show the Star button">
-  <img src="docs/previews/compact-thinking.png" width="28%" alt="Thinking while reading the screen">
-  <img src="docs/previews/compact-working.png" width="28%" alt="Working on a request to point to Star">
-</p>
+Start in **Practice** with a clean sample note. Choose a provider under **Settings → Model → Planner**. The links below open the provider’s key settings.
 
-The panel follows your Mac’s appearance. It uses Liquid Glass on macOS 26 and a frosted background on earlier supported versions. Select a screenshot to enlarge it.
+| Get an API key | API | Default model ID | Optional environment variable |
+| --- | --- | --- | --- |
+| [OpenAI](https://platform.openai.com/api-keys) | Responses | `gpt-5.4-mini` | `OPENAI_API_KEY` |
+| [Anthropic Claude](https://platform.claude.com/settings/keys) | Messages | `claude-haiku-5-5` | `ANTHROPIC_API_KEY` |
+| [Google Gemini](https://aistudio.google.com/apikey) | generateContent | `gemini-3.5-flash-lite` | `GEMINI_API_KEY` |
 
-<table>
-  <tr>
-    <td width="55%" valign="top" align="center">
-      <strong>Light mode</strong><br>
-      <img src="docs/previews/light.png" alt="Light panel with the instruction field, microphone and Guide, Review and Assist controls">
-      <br><br><strong>Dark mode</strong><br>
-      <img src="docs/previews/dark.png" alt="Dark panel with Review selected and a mint waveform button">
-      <br><br><strong>Reduce Transparency</strong><br>
-      <img src="docs/previews/reduced-transparency.png" alt="The same panel with a solid background and stronger outlines">
-    </td>
-    <td width="45%" valign="top" align="center">
-      <strong>Review an action</strong><br>
-      <img src="docs/previews/review.png" alt="OpenSkydive asks to type “Sunday ideas” in the practice note, with Cancel and Allow once buttons">
-      <br><br><strong>Live settings</strong><br>
-      <img src="docs/previews/live-settings.png" alt="Live settings with Require Canopy, screen preparation and model warmup controls">
-    </td>
-  </tr>
-</table>
+1. Keep the default or enter another model ID from that provider. It must support image input and structured JSON. Use a bare ID without a URL or `models/` prefix.
+2. Paste the matching key into the secure **API key** field, or [launch from a shell with the variable set](docs/GUIDE.md#use-an-environment-variable). The app saves model names and keeps keys in memory until you forget them or quit. **Forget key** clears the selected key.
+3. Check what’s visible, review **Custom instructions**, then enable **Share with … for this session** and press **Done**.
+4. Ask `What color is this note?` A reset note is peach. Click **Color** yourself and ask again. It should now be blue. This exercises the planner. [Troubleshooting](docs/GUIDE.md#troubleshooting)
 
-Try `Circle Color` or `Draw an arrow from Title to Star` in **Practice**. The labels point to the controls without blocking clicks.
+**Cloud sharing is off by default.** Each cloud planning request may cost money. Practice sends the sample note. On the desktop, the provider can receive the **entire selected display**, even in Guide. Both can include the request, instructions and recent context. Audio stays on your Mac. Switching targets, providers, models or keys clears consent. Use **Activity → Clear session** to remove prior turns. [Data flow](SECURITY.md#data-flow)
 
-<p align="center">
-  <img src="docs/previews/circle.png" width="49%" alt="A mint ring and callout identify the Color button on the practice note">
-  <img src="docs/previews/arrow.png" width="49%" alt="An arrow connects the practice note’s title to its Star button">
-</p>
+The [automated provider tests](docs/TESTING.md#model-providers) simulate cloud and Ollama replies. Live account access, charges and model quality depend on your setup. [Add support for another provider](CONTRIBUTING.md#add-a-model-provider).
 
 ## Try a voice command
 
-<p align="center">
-  <img src="docs/previews/listening.png" width="550" alt="OpenSkydive transcribing a request with the microphone and screen active">
-</p>
+In **Practice**, focus the panel and hold **Control + Option + V**. Wait for the microphone indicator, say *“Click Star”* and release V. For continuous listening, press **Command + D**. Speaking again can interrupt a running task.
 
-In **Practice**, focus the panel, hold **Control + Option + V**, wait for the mic indicator and say *“Click Star.”* Release the keys to finish. For continuous listening, press **Command + D**. Speaking again can interrupt a running task.
-
-In a shared room, turn on **Settings → Live → Require “Canopy”** and say *“Canopy, click Star.”* The English [speech filter](docs/GUIDE.md#listening-and-interruptions) can still mistake conversation for commands. Anyone can say the name. You can always say *“stop”* without it.
-
-**Settings → Live** also lets OpenSkydive prepare the screen while you speak. This is off by default. When enabled, it can read labels and draft a first step locally. It waits for the full instruction, checks the screen again and applies your chosen approval mode.
-
-Stop listening and open **Activity** to see how long recognition, planning and approval took.
+Under **Settings → Live**, you can require the word **“Canopy”** before continuous commands or let OpenSkydive prepare the screen while you speak. Preparation is off by default. It can draft a first step locally, then checks the screen again after you finish. Anyone can say the name. Use hold to talk in a shared room. [Voice and interruption behavior](docs/GUIDE.md#listening-and-interruptions)
 
 ## Performance
 
-### OpenSkydive vs. Freefall
+### From text to a changed note
 
-We gave both agents **12 requests on two simulated screens** using the same local Qwen3 4B model. OpenSkydive reached the correct control on all 12. [Freefall](https://github.com/walidboulanouar/freefall/tree/73a42ccf248f223d8be67164eee7735c5767de99) reached it on nine. We ran each request ten times on an M4 Pro with 48 GB of memory.
+On an M4 Pro with 48 GB of memory running macOS 26.6.2, **all 110 warm Practice trials** starred the note exactly once. These medians start when the app accepts text and include the action at Fast pace. They exclude speech, desktop capture and approval.
 
-| Screen | OpenSkydive | Freefall |
-| --- | ---: | ---: |
-| Music player · held out during tuning | 6 of 6 | 5 of 6 |
-| Practice note · used to tune OpenSkydive | 6 of 6 | 4 of 6 |
+| Request | How OpenSkydive found Star | Warm runs | Median to change |
+| --- | --- | ---: | ---: |
+| “Click Star” | Built-in note labels | 30 | **65 ms** |
+| “Click Star” | Apple Vision OCR | 30 | **88 ms** |
+| “Could you click the Star button?” | OCR with Prefer exact labels on | 10 | **85 ms** |
+| “Could you click the Star button?” | OCR with Prefer exact labels off, Qwen and Dexter enabled | 10 | **2.49 s** |
+| “Please mark this note as a favorite using the Star button.” | Qwen only, built-in labels | 10 | **551 ms** |
+| Same favorite request | Qwen and Dexter enabled, exact labels off | 10 | **2.64 s** |
+| Same favorite request | Qwen and Dexter enabled, exact labels on | 10 | **509 ms** |
 
-For **“Start the music”**, both agents had to infer that Play was the right button. Median time to the first correct virtual click was **341 ms for OpenSkydive** and **605 ms for Freefall**. For six requests that named the control, OpenSkydive skipped the model entirely.
+With exact labels on, Qwen still planned the favorite request. A unique match let it skip Dexter. The full task took **1.30 s** including Qwen’s check of the result. In a separate cold start with both Qwen and Dexter loading, the first change took **14.64 s**. [All seven paths and test procedure](docs/TESTING.md#text-to-first-change) · [Raw timings](docs/benchmarks/targeting-compact.csv)
 
-This measures one action with the text and labels already available. It excludes speech, screen capture, pointer movement and approval. The test covers a small set of commands and does not measure overall desktop performance or Freefall’s Live mode. [Read all 12 requests, inspect the misses and rerun the comparison](benchmarks/README.md).
+### From speech to a changed note
 
-### How long until the note changes?
+An [earlier build](docs/TESTING.md#speech-replay) replayed synthetic speech through Apple’s on-device recognizer on the same Mac. All 30 trials succeeded using the note’s built-in labels.
 
-In [110 warm Practice trials](docs/TESTING.md#text-to-first-change), OpenSkydive starred the note exactly once per run. At Fast pace the median was **88 ms** for “Click Star” with Apple Vision OCR. For “Please mark this note as a favorite using the Star button,” Qwen used the note’s built-in labels and the exact-label shortcut. The median was **509 ms** to change the note and **1.30 s** to finish checking the result. The first run with both Qwen and Dexter starting cold took **14.64 s** to change the note.
-
-### Voice to first change
-
-In an [earlier Practice test](docs/TESTING.md#speech-replay), we replayed synthetic speech through Apple’s on-device recognizer on the same Mac. All 30 trials starred the note exactly once.
-
-| Request | Listening mode | Timer starts at | Median to change |
+| Request | Listening mode | Clock starts at | Median to change |
 | --- | --- | --- | ---: |
-| “Click Star” | Hold to talk | Simulated release | **104.5 ms** |
+| “Click Star” | Hold to talk | Simulated key release | **104.5 ms** |
 | “Click Star” | Continuous | Last voiced audio | **767 ms** |
 | “Could you click the Star button?” | Continuous | Last voiced audio | **901 ms** |
 
-Hold to talk skips the wait for silence. These trials used built-in labels and excluded microphone startup, physical key events, screen capture, model planning and human approval. [See the timing procedure and local model results](docs/TESTING.md#latency).
+Hold to talk skips the wait for silence. These trials exclude mic startup, physical key events, screen capture, model planning and approval. To check your own session, mute the mic and open **Activity → Timing details**.
+
+### OpenSkydive vs. Freefall
+
+Both apps received the same 12 instructions on two simulated screens. We used the same local Qwen3 4B weights when planning was needed and repeated each request ten times. The numbers below count distinct requests with a correct first action.
+
+| Screen | OpenSkydive | [Freefall](https://github.com/walidboulanouar/freefall/tree/73a42ccf248f223d8be67164eee7735c5767de99) |
+| --- | ---: | ---: |
+| Music player · held out during tuning | **6 of 6** | 5 of 6 |
+| Practice note · used to tune OpenSkydive | **6 of 6** | 4 of 6 |
+| Total | **12 of 12** | 9 of 12 |
+
+For **“Start the music”**, both agents called Qwen to find Play. Median time to the first correct virtual click was **341 ms for OpenSkydive** and **605 ms for Freefall**. OpenSkydive skipped planning on six of the twelve requests.
+
+The clock starts with text and labels ready. This comparison excludes speech, capture, approval, pointer movement, task completion and Freefall’s Live mode. It covers two small screens. [Review every request, miss and timing](benchmarks/README.md).
+
+## Roadmap and help wanted
+
+**Recently shipped** · [Claude and Gemini support, shorter Qwen replies and local control roles](https://github.com/nafisfaysal/OpenSkydive/commit/34a8c78c2972d60c0ceb64fa139bb0feadbdc8ef).
+
+**Next priorities** · Test more models on real hardware, reduce startup time and make voice control work for more people. You can help with a test report or a pull request.
+
+- [ ] **Try a planner in Practice.** Run the [note color check](docs/GUIDE.md#check-a-planner). Report the provider, model ID, macOS version and whether both answers were correct. A local Ollama test is welcome.
+- [ ] **Add a new benchmark screen.** Build a [synthetic task](Tests/OpenSkydiveTests/RoutingStudy.swift) with duplicate labels or a moving control. Record incorrect clicks and safe stops alongside timing.
+- [ ] **Reduce cold starts.** Measure the [first run and warm runs](docs/TESTING.md#text-to-first-change) separately on another Apple silicon Mac. Include the chip, memory, model pair and settings.
+- [ ] **Improve voice and language support.** Add a pair of [speech tests](Tests/OpenSkydiveTests/SpeechIntentTests.swift) for a request and a similar phrase that should be ignored. Include the locale.
+- [ ] **Test keyboard and accessibility support.** Use VoiceOver or keyboard navigation to open Settings, review a proposed action and cancel it. Report missing labels, unreachable controls or lost focus.
+- [ ] **Connect another model provider.** Follow the [adapter checklist](CONTRIBUTING.md#add-a-model-provider) and add offline tests for a valid response, a refusal and a failed request.
+
+[Browse issues](https://github.com/nafisfaysal/OpenSkydive/issues) · [Report a finding](https://github.com/nafisfaysal/OpenSkydive/issues/new) · [Contribution guide](CONTRIBUTING.md)
+
+Please use invented examples. Keep API keys, personal screen captures and private transcripts out of public reports.
+
+## Screenshots
+
+Expand a group to compare light and dark mode. The **64 screenshots** show the app rendered over a sample background with invented requests and simulated microphone levels. API key fields are empty. Select an image to enlarge it.
+
+| Light | Dark | Reduce Transparency |
+| :---: | :---: | :---: |
+| ![Light mode](docs/previews/light.png) | ![Dark mode](docs/previews/dark.png) | ![Solid panel with Reduce Transparency](docs/previews/reduced-transparency.png) |
+
+**Canopy** folds the panel into an orb. Click it to expand, or press **Shift + Command + M** while the panel has focus. The mic and display indicators show what’s active. The square stops the session.
+
+<p align="center">
+  <img src="docs/previews/orb.png" width="10%" alt="Idle Canopy orb, dark mode">
+  <img src="docs/previews/compact-listening.png" width="28%" alt="Listening to a request to show Star, dark mode">
+  <img src="docs/previews/compact-thinking.png" width="28%" alt="Thinking while reading the screen, dark mode">
+  <img src="docs/previews/compact-working.png" width="28%" alt="Working on a request to point to Star, dark mode">
+</p>
+
+<details>
+<summary><strong>First launch, examples and typed requests</strong></summary>
+
+| Light | Dark |
+| :---: | :---: |
+| ![First launch with Set up Mac and Practice available, light mode](docs/previews/light/first-run.jpg) | ![First launch with Set up Mac and Practice available, dark mode](docs/previews/dark/first-run.jpg) |
+| ![Examples and keyboard shortcuts, light mode](docs/previews/light/examples.jpg) | ![Examples and keyboard shortcuts, dark mode](docs/previews/dark/examples.jpg) |
+| ![Circle the File menu in the instruction field, light mode](docs/previews/light/typing.jpg) | ![Circle the File menu in the instruction field, dark mode](docs/previews/dark/typing.jpg) |
+| ![A longer request wraps across multiple lines, light mode](docs/previews/light/multiline.jpg) | ![A longer request wraps across multiple lines, dark mode](docs/previews/dark/multiline.jpg) |
+
+</details>
+
+<details>
+<summary><strong>Guide, Assist and approval prompts</strong></summary>
+
+| Light | Dark |
+| :---: | :---: |
+| ![Guide selected for a request to circle the File menu, light mode](docs/previews/light/guide.jpg) | ![Guide selected for a request to circle the File menu, dark mode](docs/previews/dark/guide.jpg) |
+| ![Assist selected for scrolling down, light mode](docs/previews/light/assist.jpg) | ![Assist selected for scrolling down, dark mode](docs/previews/dark/assist.jpg) |
+| ![Review a request to type Sunday ideas before choosing Cancel or Allow once, light mode](docs/previews/review.png) | ![Review a request to type Sunday ideas before choosing Cancel or Allow once, dark mode](docs/previews/dark/approval.jpg) |
+| ![Review the full text of a longer note before typing it, light mode](docs/previews/light/long-approval.jpg) | ![Review the full text of a longer note before typing it, dark mode](docs/previews/dark/long-approval.jpg) |
+
+</details>
+
+<details>
+<summary><strong>Practice, annotations and results</strong></summary>
+
+| Light | Dark |
+| :---: | :---: |
+| ![Practice note with its example command and optional Qwen and Dexter test, light mode](docs/previews/light/practice.jpg) | ![Practice note with its example command and optional Qwen and Dexter test, dark mode](docs/previews/dark/practice.jpg) |
+| ![The three-step demo has renamed and starred the note, light mode](docs/previews/light/practice-result.jpg) | ![The three-step demo has renamed and starred the note, dark mode](docs/previews/dark/practice-result.jpg) |
+| ![A mint circle marks the Color button, light mode](docs/previews/light/circle.jpg) | ![A mint circle marks the Color button, dark mode](docs/previews/circle.png) |
+| ![An arrow leads from the Title field to the Star button, light mode](docs/previews/arrow.png) | ![An arrow leads from the Title field to the Star button, dark mode](docs/previews/dark/arrow.jpg) |
+
+</details>
+
+<details>
+<summary><strong>Voice, live preparation and compact controls</strong></summary>
+
+<p align="center">
+  <img src="docs/previews/light/orb.jpg" width="10%" alt="Idle Canopy orb, light mode">
+  <img src="docs/previews/light/compact-listening.jpg" width="28%" alt="Listening to a request to show Star, light mode">
+  <img src="docs/previews/light/compact-thinking.jpg" width="28%" alt="Thinking while reading the screen, light mode">
+  <img src="docs/previews/light/compact-working.jpg" width="28%" alt="Working on a request to point to Star, light mode">
+</p>
+
+| Light | Dark |
+| :---: | :---: |
+| ![Expanded transcript, microphone and screen indicators, light mode](docs/previews/light/listening.jpg) | ![Expanded transcript, microphone and screen indicators, dark mode](docs/previews/listening.png) |
+| ![Hold to talk, continuous listening, Require Canopy and local preparation, light mode](docs/previews/live-settings.png) | ![Hold to talk, continuous listening, Require Canopy and local preparation, dark mode](docs/previews/dark/live-settings.jpg) |
+
+</details>
+
+<details>
+<summary><strong>Apple Intelligence, Qwen and Ollama</strong></summary>
+
+| Light | Dark |
+| :---: | :---: |
+| ![Apple Intelligence selected with local control targeting options, light mode](docs/previews/light/apple-intelligence.jpg) | ![Apple Intelligence selected with local control targeting options, dark mode](docs/previews/dark/apple-intelligence.jpg) |
+| ![Qwen MLX selected with the installed model confirmation, light mode](docs/previews/light/qwen.jpg) | ![Qwen MLX selected with the installed model confirmation, dark mode](docs/previews/dark/qwen.jpg) |
+| ![Ollama vision model field and local connection details, light mode](docs/previews/light/ollama.jpg) | ![Ollama vision model field and local connection details, dark mode](docs/previews/dark/ollama.jpg) |
+
+</details>
+
+<details>
+<summary><strong>OpenAI, Anthropic Claude and Google Gemini</strong></summary>
+
+| Light | Dark |
+| :---: | :---: |
+| ![OpenAI model ID and empty API key field with session sharing off, light mode](docs/previews/light/openai.jpg) | ![OpenAI model ID and empty API key field with session sharing off, dark mode](docs/previews/dark/openai.jpg) |
+| ![Claude model ID and empty API key field with session sharing off, light mode](docs/previews/light/anthropic.jpg) | ![Claude model ID and empty API key field with session sharing off, dark mode](docs/previews/dark/anthropic.jpg) |
+| ![Gemini model ID and empty API key field with session sharing off, light mode](docs/previews/light/gemini.jpg) | ![Gemini model ID and empty API key field with session sharing off, dark mode](docs/previews/dark/gemini.jpg) |
+
+</details>
+
+<details>
+<summary><strong>Exact labels and Dexter visual targeting</strong></summary>
+
+<p align="center">
+  <img src="docs/previews/exact-labels.png" width="430" alt="Prefer exact labels on and the Dexter setup hint before installation">
+  <br><sub>Before installing Dexter, the app shows the setup command. Exact labels work independently.</sub>
+</p>
+
+| Light | Dark |
+| :---: | :---: |
+| ![Qwen with Dexter enabled and the Test on note control, light mode](docs/previews/light/dexter-settings.jpg) | ![Qwen with Dexter enabled and the Test on note control, dark mode](docs/previews/dark/dexter-settings.jpg) |
+| ![The local Qwen and Dexter test finished with a starred note, light mode](docs/previews/light/dexter.jpg) | ![The local Qwen and Dexter test finished with a starred note, dark mode](docs/previews/dark/dexter.jpg) |
+
+</details>
+
+<details>
+<summary><strong>Access, shortcuts and general preferences</strong></summary>
+
+| Light | Dark |
+| :---: | :---: |
+| ![Access settings for Screen Recording, Accessibility and voice, light mode](docs/previews/light/access.jpg) | ![Access settings for Screen Recording, Accessibility and voice, dark mode](docs/previews/dark/access.jpg) |
+| ![Panel shortcut, speech language, speed, annotation color and step limit, light mode](docs/previews/light/general.jpg) | ![Panel shortcut, speech language, speed, annotation color and step limit, dark mode](docs/previews/dark/general.jpg) |
+
+</details>
+
+<details>
+<summary><strong>Activity and timing details</strong></summary>
+
+These are single example runs of the three-step note demo. See [Performance](#performance) for repeated measurements.
+
+| Light | Dark |
+| :---: | :---: |
+| ![Activity for a three-step Practice run, light mode](docs/previews/light/activity.jpg) | ![Activity for a three-step Practice run, dark mode](docs/previews/dark/activity.jpg) |
+| ![Timing details for observation, planning, actions and settling, light mode](docs/previews/light/timing-details.jpg) | ![Timing details for observation, planning, actions and settling, dark mode](docs/previews/dark/timing-details.jpg) |
+
+</details>
 
 ## How it differs from OpenAI Skydive
 
-[OpenAI Skydive](https://openai.com/index/meet-skydive/) streams live desktop video and voice to its model, even while it acts. OpenSkydive transcribes speech on your Mac and uses a separate planner. It can keep a display stream open between voice commands and checks the screen again for each step. If the screen changes during a decision, the proposed action can be out of date. Check the target before approving.
+[OpenAI Skydive](https://openai.com/index/meet-skydive/) streams live desktop video and voice to its model while it acts. OpenSkydive transcribes speech on your Mac and uses a separate planner. It can keep a display stream open between commands and checks the screen at each step. If a window changes while the planner is working, check the target again before approving.
 
 OpenSkydive is an independent, experimental project unaffiliated with OpenAI.
 
-[Architecture](docs/ARCHITECTURE.md) · [Run the tests](docs/TESTING.md) · [Contributing](CONTRIBUTING.md) · [MIT license](LICENSE)
+[User guide](docs/GUIDE.md) · [Architecture](docs/ARCHITECTURE.md) · [Run the tests](docs/TESTING.md) · [Security and privacy](SECURITY.md) · [MIT license](LICENSE)
