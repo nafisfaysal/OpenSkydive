@@ -2,117 +2,218 @@ import SwiftUI
 
 struct Preferences: View {
     @ObservedObject var s: Session
+    @State private var pageHeight: CGFloat = 300
+
+    // Keep the tabs and action buttons reachable even on a short display.
+    private var pageLimit: CGFloat {
+        let display = NSScreen.screens.first {
+            $0.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID == s.display()
+        }
+        let available = (display ?? NSScreen.main)?.visibleFrame.height ?? 700
+        return min(476, max(160, available - 210))
+    }
+
     var body: some View {
-        VStack(spacing: 16) {
+        VStack(spacing: 12) {
             Picker("Settings", selection: $s.tab) {
                 ForEach(Preference.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-            }.pickerStyle(.segmented).labelsHidden()
-            switch s.tab {
-            case .access: access
-            case .engine: model
-            case .live: live
-            case .general: general
             }
-            Divider()
+            .pickerStyle(.segmented)
+            .labelsHidden()
+
+            ScrollView(.vertical) {
+                VStack(alignment: .leading, spacing: 10) {
+                    switch s.tab {
+                    case .access: access
+                    case .engine: model
+                    case .live: live
+                    case .general: general
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.vertical, 2)
+                .onGeometryChange(for: CGFloat.self) {
+                    ceil($0.size.height)
+                } action: {
+                    pageHeight = $0
+                }
+            }
+            .id(s.tab)
+            .frame(height: min(pageHeight, pageLimit))
+            .scrollBounceBehavior(.basedOnSize)
+            .textFieldStyle(.roundedBorder)
+            .toggleStyle(.switch)
+
             HStack {
-                Button("Quit OpenSkydive") { NSApp.terminate(nil) }.buttonStyle(.plain).foregroundStyle(Theme.dim)
+                Button("Quit OpenSkydive") { NSApp.terminate(nil) }
+                    .buttonStyle(.plain).foregroundStyle(Theme.dim).font(Theme.control)
                 Spacer()
                 Button("Done") {
                     s.drawer = .none
                     s.refresh()
                 }.buttonStyle(Pill(primary: true))
             }
-        }.padding(.top, 2)
+            .padding(.leading, 5)
+        }
+        .foregroundStyle(.primary)
     }
+
+    private func group<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 11, content: content)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 12)
+            .background(Theme.well, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+    }
+
+    private func icon(_ symbol: String) -> some View {
+        Image(systemName: symbol)
+            .font(.system(size: 15, weight: .medium))
+            .foregroundStyle(Theme.accent)
+            .frame(width: 20, height: 20)
+            .accessibilityHidden(true)
+    }
+
+    private func caption(_ text: String) -> some View {
+        Text(text)
+            .font(Theme.detail)
+            .foregroundStyle(Theme.dim)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func row<Control: View>(
+        _ symbol: String, _ title: String, detail: String? = nil, @ViewBuilder control: () -> Control
+    ) -> some View {
+        HStack(spacing: 10) {
+            icon(symbol)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title).font(Theme.body).fontWeight(.medium)
+                if let detail { caption(detail) }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            control()
+        }
+    }
+
     private func permission(
         _ icon: String, _ name: String, _ detail: String, _ granted: Bool, _ button: String,
         _ action: @escaping () -> Void
     ) -> some View {
-        HStack(spacing: 12) {
-            Image(systemName: icon).font(.system(size: 17)).frame(width: 24).foregroundStyle(Theme.mint)
-            VStack(alignment: .leading, spacing: 4) {
-                Text(name).fontWeight(.semibold)
-                Text(detail).font(Theme.detail).foregroundStyle(Theme.dim).fixedSize(
-                    horizontal: false, vertical: true)
-            }
-            Spacer()
+        row(icon, name, detail: detail) {
             if granted {
-                Label("Ready", systemImage: "checkmark.circle.fill").foregroundStyle(Theme.mint).font(Theme.detail)
+                Label("Ready", systemImage: "checkmark.circle.fill")
+                    .font(Theme.control).foregroundStyle(Theme.accent)
+                    .accessibilityLabel("\(name) enabled")
             } else {
                 Button(button, action: action).buttonStyle(Pill())
+                    .accessibilityLabel("\(button) \(name)")
             }
         }
     }
-    private var access: some View {
-        VStack(alignment: .leading, spacing: 17) {
-            Text("Choose what OpenSkydive can do").font(Theme.heading)
+
+    @ViewBuilder private var access: some View {
+        group {
             permission(
-                "rectangle.dashed.badge.record", "Screen Recording",
-                "Find labels and see the display under this panel during a task.", s.screenAccess, "Enable"
+                "display", "Screen Recording", "Read the display under this panel to find controls.",
+                s.screenAccess, "Enable"
             ) { s.requestScreen() }
+            Divider().padding(.leading, 30)
             permission(
-                "cursorarrow.motionlines", "Accessibility", "Click, scroll and type. Allows global takeover detection.",
-                s.inputAccess, "Enable"
+                "cursorarrow.motionlines", "Accessibility",
+                "Click, scroll and type. Detect when you take over in another app.", s.inputAccess, "Enable"
             ) { s.requestInput() }
+            Divider().padding(.leading, 30)
             permission(
-                "mic", "Voice input", "Optional on-device dictation. macOS will ask for microphone and speech access.",
+                "mic", "Voice input",
+                "Dictate on this device. macOS will ask for microphone and speech recognition access.",
                 s.micAccess, "Try voice"
+            ) { s.toggleVoice() }
+        }
+        HStack(spacing: 12) {
+            caption("If macOS asks, quit and reopen after granting access.")
+            Spacer(minLength: 0)
+            Button("Refresh") { s.refresh() }.buttonStyle(Pill())
+        }.padding(.horizontal, 5)
+
+        Button {
+            if !s.practice { s.switchTarget() }
+            s.drawer = .none
+        } label: {
+            Label("Try the practice note without permissions", systemImage: "graduationcap")
+        }
+        .buttonStyle(.plain).foregroundStyle(Theme.accent).font(Theme.control)
+        .padding(.horizontal, 5).padding(.bottom, 3)
+    }
+
+    @ViewBuilder private var model: some View {
+        group {
+            row("cpu", "Planner") {
+                Picker("Planner", selection: $s.engine) {
+                    ForEach(Engine.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                }.pickerStyle(.menu).labelsHidden().frame(width: 220, alignment: .trailing)
+            }
+            Divider()
+            provider
+        }
+        group {
+            row(
+                "scope", "Dexter-1 visual targeting",
+                detail: Dexter.installed
+                    ? "Uses Python and MLX from .runtime to locate controls. Enable only if you trust this installation."
+                    : "On Apple silicon, run scripts/setup-dexter.command from the source folder."
             ) {
-                s.toggleVoice()
+                Toggle("Use Dexter-1", isOn: $s.useDexter).labelsHidden().controlSize(.small)
+                    .disabled(!Dexter.installed)
             }
-            HStack {
-                Text("If macOS asks, quit and reopen after granting access.").foregroundStyle(Theme.dim)
-                    .font(Theme.detail).fixedSize(horizontal: false, vertical: true)
-                Spacer()
-                Button("Refresh") { s.refresh() }.buttonStyle(Pill())
+            if s.useDexter {
+                Button("Test on note") {
+                    if !s.practice { s.switchTarget() }
+                    s.board.reset()
+                    s.mode = .review
+                    s.start("Click the Star button")
+                }.buttonStyle(Pill()).padding(.leading, 30)
             }
-            Button {
-                if !s.practice { s.switchTarget() }
-                s.drawer = .none
-            } label: {
-                Label("Try the practice note without permissions", systemImage: "graduationcap")
-            }.buttonStyle(.plain).foregroundStyle(Theme.mint)
+        }
+        group {
+            row("text.alignleft", "Custom instructions") { EmptyView() }
+            TextField("For example, use Safari for links", text: $s.instructions)
+                .accessibilityLabel("Custom instructions")
+            caption("Saved on this Mac. Keep secrets out. Switching providers clears the conversation.")
         }
     }
-    private var model: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Picker("Planner", selection: $s.engine) {
-                ForEach(Engine.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-            }.pickerStyle(.menu)
-            switch s.engine {
-            case .device:
-                Label(
-                    Planner.deviceAvailable ? "Apple Intelligence is available" : "Quick commands only",
-                    systemImage: Planner.deviceAvailable ? "checkmark.circle" : "info.circle"
-                ).foregroundStyle(Theme.mint)
-                Text(
-                    Planner.deviceAvailable
-                        ? "The planner reads labels extracted by Apple Vision. Screenshots stay on this Mac."
-                        : "Local commands still work. For free-form requests, enable Apple Intelligence on macOS 26 or choose a vision model."
+
+    @ViewBuilder private var provider: some View {
+        switch s.engine {
+        case .device:
+            if Planner.deviceAvailable {
+                Label("Apple Intelligence is available", systemImage: "checkmark.circle.fill")
+                    .foregroundStyle(Theme.accent).font(Theme.control)
+                caption("Apple Vision reads screen labels. Screenshots stay on this Mac.")
+            } else {
+                caption(
+                    "Quick commands still work. For other requests, enable Apple Intelligence on macOS 26 or choose another planner."
                 )
-            case .qwen:
-                Label(
-                    ModelProcess.qwen.installed ? "Qwen3 4B is installed" : "Qwen is not installed", systemImage: "cpu"
+            }
+        case .qwen:
+            if ModelProcess.qwen.installed {
+                Label("Qwen3 4B is installed", systemImage: "checkmark.circle.fill")
+                    .foregroundStyle(Theme.accent).font(Theme.control)
+                caption(
+                    "Local MLX reads screen labels and plans each step. Only use a trusted installation."
                 )
-                .foregroundStyle(Theme.mint)
-                Text(
-                    ModelProcess.qwen.installed
-                        ? "A local MLX process reads screen labels and plans one action at a time. Use only a trusted project runtime."
-                        : "Run scripts/setup-qwen.command from the source folder on Apple silicon first.")
-            case .ollama:
-                TextField("Local vision model", text: $s.ollama)
-                Text(
-                    "Sends a screenshot, labels, your request and recent steps to Ollama on 127.0.0.1:11434. Use an installed local model. Check your server’s privacy settings."
-                )
-                Text("ollama pull qwen3-vl:4b").font(.system(.body, design: .monospaced)).textSelection(.enabled)
-                    .foregroundStyle(Theme.mint)
-            case .openAI:
-                TextField("Model", text: $s.openAI)
-                SecureField("API key · held in memory", text: $s.apiKey)
-                Text(
-                    "Each planning step sends the entire selected display, visible labels, your request, preferences and recent steps to the OpenAI API. API charges and provider data policies apply. Hide private content first."
-                )
-                Toggle("Allow sharing for this session", isOn: $s.cloudOK).toggleStyle(.switch).controlSize(.small)
+            } else {
+                caption("Qwen is missing. On Apple silicon, run scripts/setup-qwen.command from the source folder.")
+            }
+        case .ollama:
+            TextField("Local vision model", text: $s.ollama)
+            caption(
+                "Sends a screenshot, labels, your request and recent steps to Ollama at 127.0.0.1:11434. Choose an installed local model and check your server’s privacy settings."
+            )
+            Text("ollama pull qwen3-vl:4b").font(Theme.shortcut).textSelection(.enabled).foregroundStyle(Theme.accent)
+        case .openAI:
+            TextField("Model", text: $s.openAI)
+            HStack {
+                SecureField("API key held in memory", text: $s.apiKey)
                 if !s.apiKey.isEmpty {
                     Button("Forget key") {
                         s.apiKey = ""
@@ -120,83 +221,92 @@ struct Preferences: View {
                     }.buttonStyle(Pill())
                 }
             }
-            Divider()
-            HStack {
-                Toggle("Dexter-1 · visual targeting", isOn: $s.useDexter).toggleStyle(.switch).controlSize(.small)
-                    .disabled(!Dexter.installed)
-                Spacer()
-                if s.useDexter {
-                    Button("Test on note") {
-                        if !s.practice { s.switchTarget() }
-                        s.board.reset()
-                        s.mode = .review
-                        s.start("Click the Star button")
-                    }.buttonStyle(Pill(primary: true))
-                }
-            }
-            Text(
-                Dexter.installed
-                    ? "Runs a local Python and MLX model from the project’s .runtime folder to locate named controls. Enable only if you trust this installation."
-                    : "Run scripts/setup-dexter.command from the source folder on Apple silicon to add the local mouse model."
+            caption(
+                "Each step sends the entire selected display, visible labels, your request, preferences and recent steps to the OpenAI API. API charges and provider data policies apply. Hide private content first."
             )
-            .font(Theme.detail)
-            Divider()
-            Text("Custom instructions").foregroundStyle(.white).fontWeight(.semibold)
-            TextField("For example, use Safari for links", text: $s.instructions)
-            Text("Saved on this Mac. Do not include secrets. Changing providers clears the conversation.").font(
-                .system(size: 12))
-        }.foregroundStyle(Theme.dim).textFieldStyle(.roundedBorder).fixedSize(horizontal: false, vertical: true)
-    }
-    private var live: some View {
-        VStack(alignment: .leading, spacing: 13) {
-            Label("Speak an instruction", systemImage: "waveform").font(Theme.heading)
-            Text(
-                "With this panel focused, hold ⌃⌥V and release to finish. For continuous listening, press ⌘D. Start speaking again to interrupt a task."
-            )
-            .foregroundStyle(Theme.dim)
-            Divider()
-            Toggle("Prepare the screen while I speak", isOn: $s.prepareWhileSpeaking)
-            Text(
-                "While the mic is on, OpenSkydive can read this display and draft a step with a local model. Screen Recording access is required outside Practice. This option resets on launch."
-            )
-            .foregroundStyle(Theme.dim)
-            Toggle("Warm up selected MLX models", isOn: $s.warmModels)
-            Text(
-                "Loads installed Qwen or Dexter with sample data when listening starts. This uses memory and power. Only use a trusted installation."
-            )
-            .foregroundStyle(Theme.dim)
-            Divider()
-            Label("See timing in Activity after you stop listening.", systemImage: "timer")
-                .font(Theme.detail).foregroundStyle(Theme.mint)
-        }.toggleStyle(.switch).controlSize(.small).fixedSize(horizontal: false, vertical: true)
-    }
-    private var general: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Picker("Show or hide", selection: $s.shortcut) {
-                ForEach(Shortcut.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-            }
-            if !s.shortcutWorks { Text("Shortcut unavailable. Pick another combination.").foregroundStyle(Theme.red) }
-            Picker("Voice language", selection: $s.locale) {
-                ForEach(
-                    [
-                        "en-US", "en-GB", "pl-PL", "de-DE", "fr-FR", "es-ES", "it-IT", "pt-BR", "ja-JP", "zh-CN",
-                        "ko-KR", "hi-IN", "bn-IN",
-                    ], id: \.self
-                ) { id in
-                    Text(Locale.current.localizedString(forIdentifier: id) ?? id).tag(id)
-                }
-            }
-            Picker("Action speed", selection: $s.pace) {
-                ForEach(Pace.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-            }.pickerStyle(.segmented)
-            Picker("Annotation color", selection: $s.ink) {
-                ForEach(Ink.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-            }.pickerStyle(.segmented)
-            Stepper("Up to \(s.limit) steps per task", value: $s.limit, in: 1...24)
-            Text(
-                "The keyboard shortcut hides the panel and stops capture. Move the pointer or type to pause. Press Escape twice to stop."
-            ).foregroundStyle(Theme.dim)
-                .fixedSize(horizontal: false, vertical: true)
+            Toggle("Allow sharing for this session", isOn: $s.cloudOK)
+                .controlSize(.small).frame(maxWidth: .infinity, alignment: .leading)
         }
+    }
+
+    @ViewBuilder private var live: some View {
+        group {
+            row("mic", "Hold to talk", detail: "Release to finish your request.") {
+                Text("⌃⌥V").font(Theme.shortcut).accessibilityLabel("Control Option V")
+            }
+            Divider().padding(.leading, 30)
+            row("waveform", "Continuous listening", detail: "Speak again to interrupt a task.") {
+                Text("⌘D").font(Theme.shortcut).accessibilityLabel("Command D")
+            }
+            caption("Use these shortcuts while the panel has focus.").padding(.leading, 30)
+        }
+        group {
+            row(
+                "display", "Prepare the screen while I speak",
+                detail:
+                    "While the mic is on, a local model can read this display and draft a step. Requires Screen Recording outside Practice. Resets on launch."
+            ) {
+                Toggle("Prepare the screen while I speak", isOn: $s.prepareWhileSpeaking)
+                    .labelsHidden().controlSize(.small)
+            }
+            Divider().padding(.leading, 30)
+            row(
+                "bolt", "Warm up selected MLX models",
+                detail:
+                    "Loads installed Qwen or Dexter with sample data when listening starts. Uses memory and power. Only use a trusted installation."
+            ) {
+                Toggle("Warm up selected MLX models", isOn: $s.warmModels)
+                    .labelsHidden().controlSize(.small)
+            }
+        }
+        Label("Check Activity for timing after you stop listening.", systemImage: "timer")
+            .font(Theme.detail).foregroundStyle(Theme.dim).padding(.horizontal, 5)
+    }
+
+    @ViewBuilder private var general: some View {
+        group {
+            row("keyboard", "Show or hide") {
+                Picker("Show or hide", selection: $s.shortcut) {
+                    ForEach(Shortcut.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                }.pickerStyle(.menu).labelsHidden().frame(width: 235, alignment: .trailing)
+            }
+            if !s.shortcutWorks {
+                Text("Shortcut unavailable. Pick another combination.").foregroundStyle(Theme.red).font(Theme.detail)
+            }
+            Divider().padding(.leading, 30)
+            row("globe", "Voice language") {
+                Picker("Voice language", selection: $s.locale) {
+                    ForEach(
+                        [
+                            "en-US", "en-GB", "pl-PL", "de-DE", "fr-FR", "es-ES", "it-IT", "pt-BR", "ja-JP", "zh-CN",
+                            "ko-KR", "hi-IN", "bn-IN",
+                        ], id: \.self
+                    ) { id in
+                        Text(Locale.current.localizedString(forIdentifier: id) ?? id).tag(id)
+                    }
+                }.pickerStyle(.menu).labelsHidden().frame(width: 235, alignment: .trailing)
+            }
+        }
+        group {
+            row("speedometer", "Action speed") {
+                Picker("Action speed", selection: $s.pace) {
+                    ForEach(Pace.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                }.pickerStyle(.segmented).labelsHidden().frame(width: 235, alignment: .trailing)
+            }
+            Divider().padding(.leading, 30)
+            row("paintpalette", "Annotation color") {
+                Picker("Annotation color", selection: $s.ink) {
+                    ForEach(Ink.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                }.pickerStyle(.segmented).labelsHidden().frame(width: 235, alignment: .trailing)
+            }
+            Divider().padding(.leading, 30)
+            row("list.number", "Steps per task") {
+                Stepper("Up to \(s.limit)", value: $s.limit, in: 1...24)
+                    .monospacedDigit().accessibilityLabel("Maximum steps per task")
+            }
+        }
+        caption(
+            "Hiding the panel stops capture. Move the pointer or type to pause. Press Escape twice to stop."
+        ).padding(.horizontal, 5)
     }
 }

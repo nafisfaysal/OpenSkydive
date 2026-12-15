@@ -2,6 +2,14 @@ import AppKit
 
 MainActor.assumeIsolated {
     let application = NSApplication.shared
+    if CommandLine.arguments.contains("--practice-test") {
+        // Keep real model names and custom instructions out of fixture views.
+        UserDefaults.standard.setVolatileDomain(
+            [
+                "instructions": "", "ollama": "qwen3-vl:4b", "openai": "gpt-5.4-mini",
+                "locale": "en-US", "pace": "Balanced", "ink": "Mint", "shortcut": "⌃⌥Space",
+            ], forName: UserDefaults.argumentDomain)
+    }
     let appDelegate = WindowController()
     application.delegate = appDelegate
     application.setActivationPolicy(.accessory)

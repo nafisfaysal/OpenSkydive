@@ -2,6 +2,8 @@
 
 [Build the app](../README.md#quick-start) and look for the parachute in the menu bar. OpenSkydive has no Dock icon. The local build is ad hoc signed by default. Keep the app in `dist` if you plan to use the optional local models.
 
+The panel follows your Mac’s light or dark appearance. It uses Liquid Glass on macOS 26 and a frosted background on earlier supported versions. Turn on **Reduce Transparency** for a solid background. **Reduce Motion** hides the moving microphone bars and turns off the animation when you switch modes.
+
 ## Your first task
 
 Select **Practice**. Try `Click Title then type "Sunday ideas" then click Star`. The app uses a built-in note, so the example works without an account, model download or Mac permissions. **Reset** restores the note. **Use Mac** switches back to desktop control.
@@ -28,7 +30,7 @@ Direct commands use English. Join actions with `then` and quote text that contai
 | Command + , | Open Settings when the panel has focus. |
 | Escape twice within a second | Stop work and turn off the microphone. |
 
-To dictate, click the microphone. Select a language that supports on-device recognition under **Settings → General**. If the shortcut is taken, change it there. Use **Stop** in the panel or the menu bar if Escape does not reach the app.
+To dictate, click the waveform button. The bars show the input level as you speak. Click the crossed-out microphone to mute. Select a language that supports on-device recognition under **Settings → General**. If the shortcut is taken, change it there. Use **Stop** in the panel or the menu bar if Escape does not reach the app.
 
 ### Listening and interruptions
 
@@ -44,7 +46,7 @@ With continuous listening, shorter commands need less quiet time than dictated t
 
 ### Reading your timings
 
-After a task, mute the mic and open **Activity**. The latest timing starts when the instruction is accepted. Speech commands also show the delay from estimated speech end. **Proposal** means the first action is ready for review. **Dispatch** starts the action, including pointer travel. **Action returned** means OpenSkydive finished sending that action. The destination app may still be updating. Approval time is included and shown separately.
+After a task, mute the mic and open **Activity** using the clock icon. Expand **Timing details** for the full breakdown. The latest timing starts when the instruction is accepted. Speech commands also show the delay from estimated speech end. **Proposal** means the first action is ready for review. **Dispatch** starts the action, including pointer travel. **Action returned** means OpenSkydive finished sending that action. The destination app may still be updating. Approval time is included and shown separately.
 
 The interruption line measures the interval from detected speech onset or a stop request until the previous run loses permission to send new input. **Clear session** removes the report and history. See [Testing](TESTING.md#latency) for repeatable measurements.
 
@@ -59,7 +61,7 @@ On Apple silicon, install [uv](https://docs.astral.sh/uv/) and run either or bot
 ./scripts/setup-dexter.command
 ```
 
-Reopen the app. **Try on note** uses Qwen to plan and Dexter to find the Star button. You can also choose Qwen and switch Dexter on independently under **Settings → Model**. Model selections reset when you quit.
+Reopen the app and choose **Practice → Try on note**. Qwen plans the action and Dexter finds the Star button. You can also choose Qwen and switch Dexter on independently under **Settings → Model**. Model selections reset when you quit.
 
 [Qwen3 4B](https://huggingface.co/mlx-community/Qwen3-4B-Instruct-2507-4bit) proposes a step from the text. [Dexter-1 0.8B](https://huggingface.co/SteelmanLabs/Dexter-1-0.8B) takes a target description and images, then returns a point. Swift checks the step and enforces the active mode. The models and helper software have [separate licenses](../THIRD_PARTY.md).
 

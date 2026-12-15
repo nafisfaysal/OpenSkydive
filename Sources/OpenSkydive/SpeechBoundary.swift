@@ -39,8 +39,9 @@ struct SpeechBoundary {
     }
 
     /// The caller checks for an endpoint once after processing the entire block.
-    mutating func inspect(_ buffer: AVAudioPCMBuffer, end: TimeInterval) -> [Edge] {
-        guard let samples = buffer.floatChannelData?[0] else { return [] }
+    mutating func inspect(_ buffer: AVAudioPCMBuffer, end: TimeInterval) -> (edges: [Edge], peak: Float) {
+        guard let samples = buffer.floatChannelData?[0] else { return ([], 0) }
+        var peak: Float = 0
         let rate = buffer.format.sampleRate
         let count = Int(buffer.frameLength)
         let step = max(1, Int(rate / 100))
@@ -49,10 +50,11 @@ struct SpeechBoundary {
             let n = min(count - start, step)
             var rms: Float = 0
             vDSP_rmsqv(samples + start * buffer.stride, vDSP_Stride(buffer.stride), &rms, vDSP_Length(n))
+            if rms.isFinite { peak = max(peak, rms) }
             let timestamp = end - Double(count - start - n) / rate
             if let edge = observe(rms: rms, seconds: Double(n) / rate, end: timestamp) { edges.append(edge) }
         }
-        return edges
+        return (edges, peak)
     }
 
     static func stops(_ value: String) -> Bool {

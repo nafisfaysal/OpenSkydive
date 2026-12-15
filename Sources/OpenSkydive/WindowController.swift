@@ -39,9 +39,14 @@ final class WindowController: NSObject, NSApplicationDelegate {
 
     private func buildPanel() {
         let w = CommandPanel(
-            contentRect: CGRect(x: 0, y: 0, width: 500, height: 220), styleMask: [.borderless, .nonactivatingPanel],
+            contentRect: CGRect(x: 0, y: 0, width: Theme.width, height: 220),
+            styleMask: [.borderless, .nonactivatingPanel],
             backing: .buffered, defer: false)
         panel = w
+        if inspecting {
+            let dark = CommandLine.arguments.contains("--dark")
+            w.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+        }
         w.isFloatingPanel = true
         w.isReleasedWhenClosed = false
         w.isMovableByWindowBackground = true
@@ -55,7 +60,7 @@ final class WindowController: NSObject, NSApplicationDelegate {
         w.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
         let host = NSHostingView(
             rootView: PanelView(
-                s: session,
+                s: session, snapshot: inspecting && CommandLine.arguments.contains("--save-panels"),
                 resize: { [weak self] height in
                     DispatchQueue.main.async { self?.resize(height) }
                 }))
@@ -83,15 +88,15 @@ final class WindowController: NSObject, NSApplicationDelegate {
             self.yieldFocus()
             self.avoid(intent, scene)
             if let hit = self.targetRect(intent, scene), self.panel.frame.intersects(hit) {
-                throw DiveError("Move the command bar away from the target and try again.")
+                throw DiveError("Move the panel away from the target and try again.")
             }
         }
-        position()
+        if !inspecting { position() }
     }
     private func position() {
         let screen = NSScreen.screens.first { $0.frame.contains(NSEvent.mouseLocation) } ?? NSScreen.main
         guard let rect = screen?.visibleFrame else { return }
-        panel.setFrameTopLeftPoint(NSPoint(x: (rect.midX - 250).rounded(), y: rect.maxY - 14))
+        panel.setFrameTopLeftPoint(NSPoint(x: (rect.midX - panel.frame.width / 2).rounded(), y: rect.maxY - 14))
     }
     private func resize(_ height: CGFloat) {
         let h = ceil(height)
@@ -116,7 +121,7 @@ final class WindowController: NSObject, NSApplicationDelegate {
             let area = panel.screen?.visibleFrame
         else { return }
         for y in [area.minY + 20, area.maxY - panel.frame.height - 20] {
-            for x in [area.midX - 250, area.minX + 12, area.maxX - 512] {
+            for x in [area.midX - panel.frame.width / 2, area.minX + 12, area.maxX - panel.frame.width - 12] {
                 let frame = CGRect(origin: CGPoint(x: x, y: y), size: panel.frame.size)
                 if !frame.intersects(rect) {
                     panel.setFrame(frame, display: true)
@@ -312,8 +317,11 @@ final class WindowController: NSObject, NSApplicationDelegate {
     private func runPracticeTest() async {
         func capture(_ name: String) async throws {
             try await sleepMS(350)
-            guard let view = panel.contentView else { throw DiveError("Missing command bar.") }
+            guard let view = panel.contentView else { throw DiveError("Missing panel.") }
             view.layoutSubtreeIfNeeded()
+            guard view.bounds.width == Theme.width, (130...650).contains(view.bounds.height),
+                !panel.isVisible
+            else { throw DiveError("Unexpected panel size or visibility for \(name).") }
             guard let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else {
                 throw DiveError("Could not render.")
             }
@@ -332,8 +340,33 @@ final class WindowController: NSObject, NSApplicationDelegate {
         do {
             session.screenAccess = false
             session.inputAccess = false
-            panel.orderFrontRegardless()
+            session.micAccess = false
+            session.apiKey = ""
             try await capture("first-run")
+            session.screenAccess = true
+            try await capture("ready")
+            session.prompt = "Circle the File menu"
+            try await capture("typing")
+            session.prompt = String(repeating: "Find the notes from this week and summarize each one. ", count: 6)
+            try await capture("multiline")
+            session.prompt = ""
+            session.listening = true
+            session.capture = true
+            session.transcript = "Show me where to star this note"
+            session.voice.meter.start()
+            for (i, sample) in [
+                0.002, 0.006, 0.012, 0.04, 0.026, 0.003, 0.012, 0.17, 0.08, 0.022, 0.063, 0.04, 0.02, 0.007, 0.003,
+                0.005,
+            ].enumerated() {
+                session.voice.meter.record(Float(sample), at: Double(i))
+            }
+            try await capture("listening")
+            session.capture = false
+            session.mute()
+            session.screenAccess = false
+            session.drawer = .examples
+            try await capture("examples")
+            session.drawer = .none
             session.switchTarget()
             try await capture("practice")
             session.start(PracticeBoard.example)
@@ -378,6 +411,8 @@ final class WindowController: NSObject, NSApplicationDelegate {
             try await capture("settings")
             session.tab = .live
             try await capture("live")
+            session.tab = .general
+            try await capture("general")
             session.tab = .engine
             try await capture("model")
             session.engine = .openAI
@@ -390,6 +425,12 @@ final class WindowController: NSObject, NSApplicationDelegate {
                     action: .type, text: "Sunday ideas", start: nil, end: nil, reason: "Enter the new heading."),
                 app: "Practice note")
             try await capture("approval")
+            session.pending = Approval(
+                intent: Intent(
+                    action: .type, text: String(repeating: "Review this longer test sentence. ", count: 28),
+                    start: nil, end: nil, reason: "Check the complete text."),
+                app: "Practice note")
+            try await capture("long-approval")
             print("Practice UI integration passed")
             exit(0)
         } catch {

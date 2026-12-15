@@ -4,6 +4,7 @@ import Speech
 
 @MainActor
 final class Voice {
+    let meter = VoiceMeter()
     private var engine: AVAudioEngine?
     private var input: AsyncThrowingStream<SpeechBlock, Error>.Continuation?
     private var reader: Task<Void, Never>?
@@ -114,6 +115,7 @@ final class Voice {
             }
         }
         try engine.start()
+        meter.start()
         onReady()
     }
 
@@ -155,6 +157,7 @@ final class Voice {
                 self.receive(update, at: time)
             }
             backendName = source?.name ?? ""
+            meter.start()
             onReady()
             return { [weak self] block in
                 guard let self, self.generation == id, !self.releasing else { return }
@@ -165,7 +168,10 @@ final class Voice {
 
     private func consume(_ block: SpeechBlock) throws {
         let id = generation
-        let edges = boundary.inspect(block.buffer, end: block.time)
+        let (edges, peak) = boundary.inspect(block.buffer, end: block.time)
+        defer {
+            if generation == id, !releasing { meter.record(peak) }
+        }
         if let last = boundary.lastVoice { lastVoiceActivity = last }
         for edge in edges {
             if edge == .began {
@@ -294,6 +300,7 @@ final class Voice {
     }
 
     private func stopCapture() {
+        meter.stop()
         engine?.stop()
         engine?.inputNode.removeTap(onBus: 0)
         engine = nil

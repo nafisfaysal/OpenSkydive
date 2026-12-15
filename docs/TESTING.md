@@ -10,7 +10,9 @@ Run these commands from the repository root with Xcode 26 or later.
 
 The default suite checks parsing, Unicode input, cancellation, review, display coordinates, repeated actions, provider requests and malformed replies. Apple Vision reads a rendered practice note. Network provider tests use sample responses. Speech replay, timing and local model inference are opt-in. The default tests use synthetic audio blocks, mock recognition and fake display frames to exercise interruption, revised text, stale plans and capture shutdown.
 
-The app check opens only the practice panel. It renames and stars the note, circles a control, stops a queued click and checks the settings and approval views. It does not send desktop input, record the display or use a microphone. To inspect panel layouts locally, pass `--save-panels` to the check script. It writes only the app’s own rendered views under the ignored `.build/ui-check` directory.
+The app check renders the panel offscreen. It checks long instructions, mock voice levels, settings and approval prompts. It also renames and stars the practice note, circles a control and stops a queued click. It does not send desktop input, record the display or use a microphone.
+
+Use `./scripts/check-app.sh --dark` to check dark mode. Add `--save-panels` to save the app’s own views in the ignored `.build/ui-check` directory. Saved images use a solid background so you can inspect the layout without capturing the desktop behind the glass.
 
 ## Optional inference checks
 
