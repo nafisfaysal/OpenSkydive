@@ -7,6 +7,7 @@
 </p>
 <p align="center">
   <a href="#quick-start">Quick start</a> ·
+  <a href="#performance">Performance</a> ·
   <a href="docs/GUIDE.md">User guide</a> ·
   <a href="docs/ARCHITECTURE.md">Architecture</a> ·
   <a href="SECURITY.md">Privacy</a> ·
@@ -48,13 +49,41 @@ In **Practice**, focus the panel, hold **Control + Option + V**, wait for the mi
 
 **Settings → Live** lets OpenSkydive prepare the screen while you speak. This is off by default. When enabled, it can read labels and draft a first step locally. It waits for the full instruction, checks the screen again and applies your chosen approval mode.
 
-Stop listening and open **Activity** to see how long recognition, planning and approval took. [See the measured results and reproduce the tests](docs/TESTING.md#latency).
+Stop listening and open **Activity** to see how long recognition, planning and approval took.
 
 ## Choose your models
 
 OpenSkydive can run locally without a ChatGPT account or API key. On Apple silicon, [set up Qwen3 and Dexter-1](docs/GUIDE.md#local-models) to try the full workflow. Qwen3 plans the next step. [Dexter-1](https://huggingface.co/SteelmanLabs/Dexter-1-0.8B) finds the control on screen.
 
 **Settings → Model** also offers Apple Intelligence, Ollama and the OpenAI API. If you opt into the OpenAI API, each planning request includes an image of the entire selected display and task context. [See how data is handled](SECURITY.md#data-flow).
+
+## Performance
+
+We timed how long it took to star the **Practice** note on an Apple M4 Pro with 48 GB of memory running macOS 26.6.2. We used **Fast** action speed and stopped the clock when the note’s state changed.
+
+### Voice
+
+We replayed the same synthesized *“Click Star”* through Apple’s on-device speech recognizer. All 20 trials starred the note exactly once.
+
+| Listening mode | Timer starts at | Median | Range |
+| --- | --- | ---: | ---: |
+| Hold to talk | Simulated key release | **94 ms** | 85–101 ms |
+| Continuous | Last voiced audio | **761 ms** | 743–766 ms |
+
+Hold to talk skips the wait for silence. These tests used a direct command and excluded microphone startup, physical key events, screen capture, model planning and human approval. Live desktop latency will vary.
+
+### Text
+
+With the models already loaded, median time from text acceptance to the first change fell **54% with Qwen** and **34% with Qwen + Dexter**. We tested the two builds in separate sessions on the same Mac.
+
+| Method | Warm trials per build | [Earlier build](https://github.com/nafisfaysal/OpenSkydive/tree/e548a1137d6efb96fe3cd70e28df8472a46c31cf) | [Voice update](https://github.com/nafisfaysal/OpenSkydive/tree/f54adba797a7934fac6ccb942873f0d86002d92a) |
+| --- | ---: | ---: | ---: |
+| Direct command with known labels | 30 | 65 ms | **65 ms** |
+| Direct command with Apple Vision OCR | 30 | 79 ms | **81 ms** |
+| Qwen with known labels | 10 | 1.26 s | **575 ms** |
+| Qwen + Dexter | 10 | 2.89 s | **1.91 s** |
+
+On the first run, loading Qwen and Dexter and starring the note took **7.71 s**. [See the test setup, completion times and reproduction steps](docs/TESTING.md#latency).
 
 ## How it compares
 
