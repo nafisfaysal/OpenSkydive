@@ -89,7 +89,7 @@ nav a:hover, footer a:hover { color: var(--blue) }
   padding: 11px 18px; border-radius: 100px;
   background: #ffffff65; border: 1px solid #ffffffc4;
   box-shadow: 0 2px 6px #4367900a;
-  transition: background .2s, transform .2s;
+  transition: transform .2s;
 }
 .github .icon { width: 15px; height: 15px; margin-left: 2px; stroke-width: 2.1 }
 .github:hover, .secondary:hover { background: white }
@@ -103,7 +103,7 @@ nav a:hover, footer a:hover { color: var(--blue) }
   width: fit-content; gap: 7px; color: #163f78; font-size: 13px;
   font-weight: 560; letter-spacing: -.01em;
   padding: 6px 13px; border: 1px solid #ffffffbc; background: #ffffff69;
-  border-radius: 100px; transition: background .2s;
+  border-radius: 100px;
 }
 .badge:hover { background: #ffffffb3 }
 .badge .icon { color: var(--blue); stroke-width: 2.25 }
@@ -121,7 +121,7 @@ em { color: var(--blue); font-family: Instrument, Georgia, serif; font-size: 1.1
   gap: 10px; display: inline-flex; justify-content: center;
   min-height: 56px; padding: 0 26px; border-radius: 99px;
   font-size: 16px; font-weight: 575; white-space: nowrap;
-  transition: background .25s, transform .25s, box-shadow .25s;
+  transition: transform .25s;
 }
 .primary {
   background: var(--ink); color: #fff;
@@ -201,7 +201,7 @@ h2 em { letter-spacing: -.035em }
 .commands button {
   display: flex; align-items: center; justify-content: space-between;
   padding: 14px 18px; font-weight: 520; border-radius: 15px;
-  background: #f5f7fa; transition: background .16s;
+  background: #f5f7fa;
 }
 .commands button:hover { background: #e7f0ff }
 .commands button[aria-pressed=true] { background: #164ee4; color: white }
@@ -224,7 +224,7 @@ h2 em { letter-spacing: -.035em }
 #reset:hover { color: var(--blue) }
 .note {
   display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 12px; margin: 19px 0 14px;
-  padding: clamp(15px,1.55vw,24px); background: #ffe1be; border-radius: 20px; transition: background-color .32s;
+  padding: clamp(15px,1.55vw,24px); background: #ffe1be; border-radius: 20px;
 }
 .note[data-color="Blue"] { background: #b6dafe }
 .note-title { font-size: 13px; color: #374156 }
