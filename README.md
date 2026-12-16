@@ -352,6 +352,6 @@ These are single example runs of the three-step note demo. See [Performance](#pe
 
 [OpenAI Skydive](https://openai.com/index/meet-skydive/) streams live desktop video and voice to its model while it acts. OpenSkydive transcribes speech on your Mac and uses a separate planner. It can keep a display stream open between commands and checks the screen at each step. If a window changes while the planner is working, check the target again before approving.
 
-OpenSkydive is an independent, experimental project unaffiliated with OpenAI.
+We built OpenSkydive out of love for OpenAI’s work. It’s an independent, experimental community project. We’re not affiliated with OpenAI.
 
 [User guide](docs/GUIDE.md) · [Architecture](docs/ARCHITECTURE.md) · [Run the tests](docs/TESTING.md) · [Security and privacy](SECURITY.md) · [MIT license](LICENSE)
