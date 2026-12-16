@@ -11,6 +11,7 @@
 </p>
 
 <p align="center">
+  <a href="https://nafisfaysal.github.io/OpenSkydive/">Website</a> ·
   <a href="#quick-start">Quick start</a> ·
   <a href="#how-it-works">How it works</a> ·
   <a href="#choose-your-models">Models &amp; API keys</a> ·
