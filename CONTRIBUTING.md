@@ -28,7 +28,7 @@ If a model already works through one of the [supported APIs](README.md#cloud-mod
 
 ## Preview the landing page
 
-The [site](site/) uses plain HTML, CSS and JavaScript. From the repository root, run `python3 scripts/check-site.py` to check paths, IDs and the benchmark figures against the recorded CSVs. Run `python3 -m http.server 8000 --bind 127.0.0.1 --directory site` and open [localhost](http://127.0.0.1:8000/). Try the Practice commands, both dialogs, provider links and keyboard navigation at phone and desktop widths.
+The [site](site/) uses plain HTML, CSS and JavaScript. From the repository root, run `python3 scripts/check-site.py` to check paths, IDs and the benchmark figures against the recorded CSVs. Run `python3 -m http.server 8000 --bind 127.0.0.1 --directory site` and open [localhost](http://127.0.0.1:8000/). Try both outcomes of the Finder walkthrough, the Practice commands, video playback, setup dialogs and keyboard navigation at phone and desktop widths.
 
 The site serves its fonts, logos and demo locally. Inter and Instrument Serif use the SIL Open Font License. Provider logos come from [Lobe Icons](https://github.com/lobehub/lobe-icons) under the MIT license. Keep the notices in `site/assets` with the files. The alpine backdrop and parachute are generated artwork. The silent video uses the app’s [Practice recording](docs/previews/practice.gif).
 

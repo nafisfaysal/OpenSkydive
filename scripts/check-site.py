@@ -42,8 +42,10 @@ def main():
     html = (SITE / "index.html").read_text()
     page = Page()
     page.feed(html)
-    css = (SITE / "site.css").read_text()
+    css = "\n".join(path.read_text() for path in SITE.glob("*.css"))
     page.references.update(re.findall(r'url\("?([^")]+)', css))
+    for script in SITE.glob("*.js"):
+        page.references.update(re.findall(r'"(#icon-[a-z-]+)"', script.read_text()))
     for ref in page.references:
         if ref.startswith("#"):
             assert ref[1:] in page.ids, f"Broken target {ref}"
