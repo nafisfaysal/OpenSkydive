@@ -51,6 +51,7 @@ img { display: block; max-width: 100% }
   stroke-linecap: round; stroke-linejoin: round;
 }
 .wrap { width: var(--wrap); margin: 0 auto }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap }
 .skip { position: fixed; top: -90px; left: 16px; background: white; z-index: 20; padding: 12px }
 .skip:focus { top: 16px }
 .sky {
@@ -193,7 +194,7 @@ kbd:nth-child(-n+2) { font-family: system-ui, sans-serif; font-size: 15px }
 h2 { font-size: clamp(52px, 5.2vw, 78px); font-weight: 550; line-height: 1.04; letter-spacing: -.066em }
 h2 em { letter-spacing: -.035em }
 .body, .modes p, .faq details p, dialog p, .install p { font-size: 17px; color: var(--body); line-height: 1.62; letter-spacing: -.02em }
-.how { display: grid; grid-template-columns: 41% 52%; justify-content: space-between; align-items: center; padding: var(--space) 0 }
+.how { display: grid; grid-template-columns: 41% 52%; justify-content: space-between; align-items: center; padding: var(--space) 0; border-top: 1px solid var(--line) }
 .explain { padding-left: 1.2vw }
 .explain .body { margin-top: 24px; max-width: 24em }
 .hint { color: #495c75; margin: 32px 0 12px; font-size: 14px; font-weight: 525 }
@@ -210,7 +211,9 @@ h2 em { letter-spacing: -.035em }
 .practice {
   position: relative; display: grid; place-items: center;
   aspect-ratio: 1.24; min-height: 418px; border-radius: 36px;
-  background: url(assets/alpine.webp) 70% center /cover;
+  background: radial-gradient(ellipse at 79% 107%, #ffcd9d, transparent 56%),
+              radial-gradient(ellipse at 12% 2%, #9aafff, transparent 62%),
+              linear-gradient(140deg, #bedfff, #edd9fc 71%);
 }
 .board {
   width: 79%; max-width: 460px; padding: clamp(16px,1.65vw,24px);
