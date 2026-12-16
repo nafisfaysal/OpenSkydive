@@ -7,6 +7,7 @@ MainActor.assumeIsolated {
         UserDefaults.standard.setVolatileDomain(
             [
                 "requireCanopy": false, "instructions": "", "ollama": "qwen3-vl:4b", "openai": "gpt-5.4-mini",
+                "trustedRouterModel": "anthropic/claude-haiku-5.5",
                 "anthropicModel": "claude-haiku-5-5", "geminiModel": "gemini-3.5-flash-lite",
                 "locale": "en-US", "pace": "Balanced", "ink": "Mint", "shortcut": "⌃⌥Space",
             ], forName: UserDefaults.argumentDomain)

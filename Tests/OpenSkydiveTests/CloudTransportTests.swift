@@ -37,6 +37,12 @@
                     ]
                     header = "Authorization"
                     token = "Bearer fixture-OpenAI"
+                case "api.trustedrouter.com":
+                    object = [
+                        "choices": [["finish_reason": "stop", "message": ["role": "assistant", "content": body]]]
+                    ]
+                    header = "Authorization"
+                    token = "Bearer fixture-TrustedRouter"
                 case "api.anthropic.com":
                     object = [
                         "type": "message", "role": "assistant", "stop_reason": "end_turn",
