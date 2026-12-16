@@ -25,3 +25,11 @@ If a model already works through one of the [supported APIs](README.md#cloud-mod
 3. In [`Planning.swift`](Sources/OpenSkydive/Planning.swift), build the provider request and map one completed response to one validated `Step`. Use the shared schema for vision requests. Reject refusals, incomplete replies and unexpected actions. Leave approval and input dispatch to the agent.
 4. Use invented requests in [ProviderTests](Tests/OpenSkydiveTests/ProviderTests.swift). Check the destination, authentication header, payload, image and response format. Exercise success and failure through [the offline transport](Tests/OpenSkydiveTests/CloudTransportTests.swift) and check consent in [CloudSessionTests](Tests/OpenSkydiveTests/CloudSessionTests.swift).
 5. Update [the provider guide](docs/GUIDE.md#vision-providers), [data flow](SECURITY.md#data-flow) and the [Practice UI check](Sources/OpenSkydive/WindowController.swift). Explain what information leaves the device and which tests, if any, used a live service.
+
+## Preview the landing page
+
+The [site](site/) uses plain HTML, CSS and JavaScript. From the repository root, run `python3 scripts/check-site.py` to check paths, IDs and the benchmark figures against the recorded CSVs. Run `python3 -m http.server 8000 --bind 127.0.0.1 --directory site` and open [localhost](http://127.0.0.1:8000/). Try the Practice commands, both dialogs, provider links and keyboard navigation at phone and desktop widths.
+
+The site serves its fonts, logos and demo locally. Inter and Instrument Serif use the SIL Open Font License. Provider logos come from [Lobe Icons](https://github.com/lobehub/lobe-icons) under the MIT license. Keep the notices in `site/assets` with the files. The alpine backdrop and parachute are generated artwork. The silent video uses the app’s [Practice recording](docs/previews/practice.gif).
+
+Maintainers publish the tested `site/` directory to GitHub Pages from a clean, up-to-date main checkout with `git subtree push --prefix=site origin gh-pages`.

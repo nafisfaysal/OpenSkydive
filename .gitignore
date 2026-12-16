@@ -25,3 +25,6 @@ screenshots/
 *.key
 .venv/
 /*.png
+
+# The public site includes a short, app-only recording of Practice.
+!site/assets/practice.mp4
