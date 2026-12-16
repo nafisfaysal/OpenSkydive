@@ -1,0 +1,226 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>OpenSkydive — Talk to your Mac</title>
+  <meta name="description" content="Control your Mac by voice or text. An independent, open-source alternative to OpenAI Skydive with on-device commands and six optional AI planners.">
+  <meta name="theme-color" content="#c3e2fe">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="OpenSkydive — Talk to your Mac">
+  <meta property="og:description" content="Use your voice or keyboard to point, click, and type across apps. Start locally with no API key.">
+  <meta property="og:image" content="https://nafisfaysal.github.io/OpenSkydive/assets/share.jpg">
+  <meta property="og:image:alt" content="A blue and white parachute carries a Mac pointer over the Alps. OpenSkydive. Talk to your Mac.">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="canonical" href="https://nafisfaysal.github.io/OpenSkydive/">
+  <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+  <link rel="preload" href="assets/type/inter.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="assets/type/instrument.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="site.css">
+  <script defer src="site.js"></script>
+  <noscript>
+    <style>
+      .commands, .hint, #nav-toggle, .practice, .model-hint { display: none }
+      .how .explain { grid-column: 1 / -1 }
+      .how .body { max-width: 46em }
+    </style>
+  </noscript>
+</head>
+<body>
+  <a class="skip" href="#content">Skip to content</a>
+  <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="icon-out" viewBox="0 0 24 24"><path d="M5 19 19 5M6 5h13v13"/></symbol>
+    <symbol id="icon-arrow" viewBox="0 0 24 24"><path d="M3 12h17M13 5l7 7-7 7"/></symbol>
+    <symbol id="icon-play" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M5 4.5q0-2.7 2.45-1.45l13 7.5q2.2 1.45 0 2.9l-13 7.5Q5 22.2 5 19.5Z"/></symbol>
+    <symbol id="icon-cross" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
+    <symbol id="icon-menu" viewBox="0 0 24 24"><path d="M3 8h18M3 16h18"/></symbol>
+    <symbol id="icon-git" viewBox="0 0 24 24"><path d="M6 3v12m12-6q0 7-9 7"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="6" r="3"/></symbol>
+    <symbol id="icon-star" viewBox="0 0 24 24"><path d="m12 2.7 3.1 6.2 6.8 1-5 4.8 1.2 6.8-6.1-3.2-6.1 3.2 1.2-6.8-5-4.8 6.8-1z"/></symbol>
+    <symbol id="icon-palette" viewBox="0 0 24 24"><path d="M12 22A10 10 0 1 1 22 12q0 4-4 4h-3q-2.7 0-1.5 2.9Q15 22 12 22"/><path stroke-width="3.1" d="M6.7 11h0m3-4h0m5 .1h0m2.8 4h0"/></symbol>
+    <symbol id="icon-reset" viewBox="0 0 24 24"><path d="M3 4v6h6M3 10a9 9 0 1 1 2.3 8.3"/></symbol>
+    <symbol id="icon-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="3"/><path d="M15 5V4a1 1 0 0 0-1-1H5a2 2 0 0 0-2 2v9a1 1 0 0 0 1 1h1"/></symbol>
+    <symbol id="icon-plus" viewBox="0 0 24 24"><path d="M4 12h16M12 4v16"/></symbol>
+  </svg>
+
+  <div class="sky" id="top">
+    <header class="wrap masthead">
+      <a class="brand" href="#top"><img src="assets/parachute.svg" width="34" height="34" alt="">OpenSkydive</a>
+      <nav id="links" aria-label="Main">
+        <a href="#how">How it works</a>
+        <a href="#models">Models</a>
+        <a href="#performance">Performance</a>
+        <a href="#faq">FAQ</a>
+      </nav>
+      <a class="github" href="https://github.com/nafisfaysal/OpenSkydive"><img src="assets/logos/github.svg" alt="" width="20" height="20">GitHub <svg class="icon" aria-hidden="true"><use href="#icon-out"/></svg></a>
+      <button id="nav-toggle" aria-label="Open menu" aria-controls="links" aria-expanded="false"><svg class="icon" aria-hidden="true"><use href="#icon-menu"/></svg><svg class="icon" aria-hidden="true"><use href="#icon-cross"/></svg></button>
+    </header>
+    <section class="wrap hero" id="content" aria-labelledby="headline">
+      <div class="lead">
+        <a class="badge" href="https://github.com/nafisfaysal/OpenSkydive/blob/main/LICENSE"><svg class="icon" aria-hidden="true"><use href="#icon-git"/></svg> Free &amp; open source</a>
+        <h1 id="headline">Talk to<br>your <em>Mac.</em></h1>
+        <p>An open-source alternative to OpenAI Skydive. Use your voice or text to click, type, and navigate across apps.</p>
+        <div class="actions">
+          <a class="button primary" href="#install" data-dialog="setup"><img src="assets/logos/apple.svg" alt="" width="21" height="21">Get for Mac</a>
+          <a class="button secondary" href="assets/practice.mp4" data-dialog="movie"><svg class="icon" aria-hidden="true"><use href="#icon-play"/></svg>Watch demo</a>
+        </div>
+      </div>
+      <div class="flight">
+        <img class="chute" src="assets/canopy.webp" width="1254" height="1254" alt="A blue and white parachute carrying a Mac pointer." fetchpriority="high">
+        <div class="voice" role="img" aria-label="Example command, Open Finder. Hold Control Option V to speak in the app.">
+          <span class="wave" aria-hidden="true"><i style="--h:5;--i:0"></i><i style="--h:10;--i:1"></i><i style="--h:19;--i:2"></i><i style="--h:12;--i:3"></i><i style="--h:26;--i:4"></i><i style="--h:34;--i:5"></i><i style="--h:18;--i:6"></i><i style="--h:11;--i:7"></i><i style="--h:24;--i:8"></i><i style="--h:16;--i:9"></i><i style="--h:8;--i:10"></i><i style="--h:14;--i:11"></i><i style="--h:5;--i:12"></i></span>
+          <span class="utterance">Open Finder</span>
+          <span class="keys"><kbd>⌃</kbd><kbd>⌥</kbd><kbd>V</kbd></span>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <main>
+    <section class="models wrap" id="models" aria-labelledby="models-title">
+      <h2 class="eyebrow" id="models-title">Works with</h2>
+      <div class="providers">
+        <a class="openai" data-model="openai" aria-label="OpenAI setup" href="https://github.com/nafisfaysal/OpenSkydive#choose-your-models"><img class="mark" src="assets/logos/openai.svg" alt=""><img class="word" src="assets/logos/openai-text.svg" alt=""></a>
+        <a class="claude" data-model="claude" aria-label="Claude setup" href="https://github.com/nafisfaysal/OpenSkydive#choose-your-models"><img class="mark" src="assets/logos/claude.svg" alt=""><img class="word" src="assets/logos/claude-text.svg" alt=""></a>
+        <a class="gemini" data-model="gemini" aria-label="Gemini setup" href="https://github.com/nafisfaysal/OpenSkydive#choose-your-models"><img class="mark" src="assets/logos/gemini.svg" alt=""><img class="word" src="assets/logos/gemini-text.svg" alt=""></a>
+        <a class="apple" data-model="apple" aria-label="Apple Intelligence setup" href="https://github.com/nafisfaysal/OpenSkydive#choose-your-models"><img class="mark" src="assets/logos/apple.svg" alt=""><span>Apple Intelligence</span></a>
+        <a class="ollama" data-model="ollama" aria-label="Ollama setup" href="https://github.com/nafisfaysal/OpenSkydive#choose-your-models"><img class="mark" src="assets/logos/ollama.svg" alt=""><img class="word" src="assets/logos/ollama-text.svg" alt=""></a>
+        <a class="qwen" data-model="qwen" aria-label="Qwen setup" href="https://github.com/nafisfaysal/OpenSkydive#choose-your-models"><img class="mark" src="assets/logos/qwen.svg" alt=""><img class="word" src="assets/logos/qwen-text.svg" alt=""></a>
+      </div>
+      <p class="model-hint">Select a provider for setup instructions</p>
+    </section>
+
+    <section class="wrap how" id="how">
+      <div class="explain">
+        <p class="eyebrow">How it works</p>
+        <h2>Say it. <em>See it.</em></h2>
+        <p class="body">OpenSkydive reads the labels on your screen. When a command matches a single button, the app can skip the AI model and ask you to approve the click.</p>
+        <noscript><a class="text-link" href="assets/practice.mp4">Watch the Practice demo</a></noscript>
+        <p class="hint">Try a command on this sample note</p>
+        <div class="commands" role="group" aria-label="Practice commands">
+          <button data-command="show" aria-pressed="true">Circle Star <svg class="icon" aria-hidden="true"><use href="#icon-arrow"/></svg></button>
+          <button data-command="change" aria-pressed="false">Click Star then click Color <svg class="icon" aria-hidden="true"><use href="#icon-arrow"/></svg></button>
+          <button data-command="point" aria-pressed="false">Circle Color <svg class="icon" aria-hidden="true"><use href="#icon-arrow"/></svg></button>
+        </div>
+      </div>
+      <div class="practice">
+        <div class="board">
+          <div class="board-head"><img src="assets/icon.svg" width="27" height="27" alt="">OpenSkydive<button id="reset"><svg class="icon" aria-hidden="true"><use href="#icon-reset"/></svg>Reset</button></div>
+          <div class="note">
+            <div class="note-title">Title<strong>Sunday ideas</strong></div>
+            <div class="controls">
+              <button id="favorite" class="marked" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#icon-star"/></svg>Star</button>
+              <button id="color"><svg class="icon" aria-hidden="true"><use href="#icon-palette"/></svg>Color</button>
+            </div>
+            <div class="summary"><svg class="icon" aria-hidden="true"><use href="#icon-star"/></svg><span id="favorite-state">Unstarred</span> · <span id="color-state">Peach</span></div>
+          </div>
+          <div class="status" role="status"><span></span><span id="result">Circled “Star”</span></div>
+        </div>
+        <p class="caption">Browser simulation · No microphone or desktop access</p>
+      </div>
+    </section>
+
+    <section class="wrap control" aria-labelledby="control-title">
+      <h2 id="control-title">You decide <em>how much.</em></h2>
+      <div class="modes">
+        <div><h3>Guide</h3><p>Ask where to click. Guide draws a circle, arrow, or label on your screen. You make the change.</p></div>
+        <div><h3>Review <span>Default</span></h3><p>See each proposed desktop action first. Choose Allow once to proceed or Cancel to stop.</p></div>
+        <div><h3>Assist</h3><p>Let the app scroll or open an app you name. Clicks, drags, and typing still need approval.</p></div>
+      </div>
+      <a class="text-link" href="https://github.com/nafisfaysal/OpenSkydive/blob/main/docs/ARCHITECTURE.md">Explore the architecture <svg class="icon" aria-hidden="true"><use href="#icon-out"/></svg></a>
+    </section>
+
+    <section class="speed" id="performance">
+      <div class="wrap">
+        <p class="eyebrow">Performance</p>
+        <h2>How fast is <em>“Click Star”?</em></h2>
+        <dl>
+          <div><dt>Built-in note labels</dt><dd>65<span>ms</span></dd></div>
+          <div><dt>Apple Vision text recognition</dt><dd>88<span>ms</span></dd></div>
+          <div><dt>Hold to talk · speech replay</dt><dd>104.5<span>ms</span></dd></div>
+        </dl>
+        <p>Median time to change the Practice note on an M4 Pro. Each text result covers 30 warm runs from command acceptance. The speech result covers 10 replays from simulated key release on an earlier build. These tests exclude desktop capture and approval.</p>
+        <a class="text-link" href="https://github.com/nafisfaysal/OpenSkydive#performance">See benchmarks and methodology <svg class="icon" aria-hidden="true"><use href="#icon-out"/></svg></a>
+      </div>
+    </section>
+
+    <section class="wrap faq" id="faq" aria-labelledby="questions">
+      <div>
+        <p class="eyebrow">FAQ</p>
+        <h2 id="questions">Common<br> <em>questions.</em></h2>
+      </div>
+      <div>
+        <details>
+          <summary>Is OpenSkydive made by OpenAI?<svg class="icon" aria-hidden="true"><use href="#icon-plus"/></svg></summary>
+          <p>No. It’s an independent, MIT-licensed project. <a href="https://openai.com/index/meet-skydive/">OpenAI Skydive</a> streams audio and desktop video to a model. OpenSkydive transcribes speech on your Mac, reads screen labels, and works one action at a time. You can inspect the <a href="https://github.com/nafisfaysal/OpenSkydive/blob/main/docs/ARCHITECTURE.md">full architecture</a>.</p>
+        </details>
+        <details>
+          <summary>Do I need a subscription or an API key?<svg class="icon" aria-hidden="true"><use href="#icon-plus"/></svg></summary>
+          <p>No. Direct commands work without an account or a model download. For broader requests, use Apple Intelligence, Qwen, or Ollama locally. You can also bring your own OpenAI, Anthropic, or Google Gemini API key. Cloud usage may cost money. <a href="https://github.com/nafisfaysal/OpenSkydive#choose-your-models">Compare model options</a>.</p>
+        </details>
+        <details>
+          <summary>What stays on my Mac?<svg class="icon" aria-hidden="true"><use href="#icon-plus"/></svg></summary>
+          <p>Microphone audio stays on your Mac. Cloud sharing is off by default. If you enable a cloud planner for desktop use, it can receive the entire selected display, your request, instructions, and recent context. <a href="https://github.com/nafisfaysal/OpenSkydive/blob/main/SECURITY.md#data-flow">See what each provider receives</a>.</p>
+        </details>
+        <details>
+          <summary>How do I speak to the app?<svg class="icon" aria-hidden="true"><use href="#icon-plus"/></svg></summary>
+          <p>With the panel focused, hold Control + Option + V, wait for the mic indicator, speak, and release V. Press Command + D for continuous listening. You can always type a request. <a href="https://github.com/nafisfaysal/OpenSkydive/blob/main/docs/GUIDE.md#shortcuts-and-voice">View all shortcuts</a>.</p>
+        </details>
+        <details>
+          <summary>How do I stop an action?<svg class="icon" aria-hidden="true"><use href="#icon-plus"/></svg></summary>
+          <p>Press Escape twice or use Stop in the panel. This interrupts the current task. It can’t undo actions already completed. Try Guide mode first if you only want the app to show you where to click.</p>
+        </details>
+        <details>
+          <summary>Which computers are supported?<svg class="icon" aria-hidden="true"><use href="#icon-plus"/></svg></summary>
+          <p>OpenSkydive runs on macOS 14 or later. Building the app requires Xcode 26 or newer. The optional Qwen and Dexter MLX runtimes need Apple silicon. Apple Intelligence requires a supported Mac running macOS 26 or later.</p>
+        </details>
+      </div>
+    </section>
+
+    <section id="install" class="install">
+      <h2>Give it a <em>try.</em></h2>
+      <p>Free and open source for macOS 14 and later.</p>
+      <a class="button primary" href="https://github.com/nafisfaysal/OpenSkydive#quick-start" data-dialog="setup"><img src="assets/logos/apple.svg" alt="" width="21" height="21">Get for Mac</a>
+    </section>
+  </main>
+
+  <footer class="wrap">
+    <a class="brand" href="#top"><img src="assets/parachute.svg" width="30" height="30" alt="">OpenSkydive</a>
+    <div><a href="https://github.com/nafisfaysal/OpenSkydive/blob/main/docs/GUIDE.md">Guide</a><a href="https://github.com/nafisfaysal/OpenSkydive/blob/main/SECURITY.md">Privacy</a><a href="https://github.com/nafisfaysal/OpenSkydive#roadmap-and-help-wanted">Contribute</a><a href="https://github.com/nafisfaysal/OpenSkydive">GitHub <svg class="icon" aria-hidden="true"><use href="#icon-out"/></svg></a></div>
+    <p>Built by <a href="https://github.com/nafisfaysal">Nafis Faysal</a> and contributors. Independent of OpenAI.</p>
+    <a href="https://github.com/nafisfaysal/OpenSkydive/blob/main/LICENSE">MIT License</a>
+  </footer>
+
+  <dialog id="setup" aria-labelledby="setup-title">
+    <button class="close" aria-label="Close dialog" data-close><svg class="icon" aria-hidden="true"><use href="#icon-cross"/></svg></button>
+    <img class="appicon" src="assets/icon.svg" width="54" height="54" alt="">
+    <h2 id="setup-title">Build OpenSkydive</h2>
+    <p>Use a Mac with macOS 14 or later and Xcode 26 or newer. Run these commands in Terminal to build and open the app from source.</p>
+    <div class="terminal">
+      <div>Terminal <button id="copy" aria-live="polite"><svg class="icon" aria-hidden="true"><use href="#icon-copy"/></svg><span>Copy</span></button></div>
+      <pre><code id="commands">git clone https://github.com/nafisfaysal/OpenSkydive.git
+cd OpenSkydive
+./scripts/build.sh
+open dist/OpenSkydive.app</code></pre>
+    </div>
+    <p>Choose the parachute in your menu bar and select <strong>Practice</strong>. Try “Click Star” before granting desktop access.</p>
+    <div class="dialog-links">
+      <a href="https://github.com/nafisfaysal/OpenSkydive#quick-start">Setup guide <svg class="icon" aria-hidden="true"><use href="#icon-out"/></svg></a>
+      <a href="https://github.com/nafisfaysal/OpenSkydive/archive/refs/heads/main.zip">Download source ZIP <svg class="icon" aria-hidden="true"><use href="#icon-out"/></svg></a>
+    </div>
+  </dialog>
+  <dialog id="movie" aria-labelledby="movie-title">
+    <button class="close" aria-label="Close dialog" data-close><svg class="icon" aria-hidden="true"><use href="#icon-cross"/></svg></button>
+    <h2 id="movie-title">Practice demo</h2>
+    <video src="assets/practice.mp4" preload="none" controls muted playsinline aria-label="Silent Practice demo" aria-describedby="movie-description"></video>
+    <p id="movie-description">OpenSkydive circles Star, stars the sample note, changes its color, then circles Color. Scripted text commands at an edited pace.</p>
+  </dialog>
+  <dialog id="planner" aria-labelledby="planner-title">
+    <button class="close" aria-label="Close dialog" data-close><svg class="icon" aria-hidden="true"><use href="#icon-cross"/></svg></button>
+    <img class="appicon" id="model-logo" src="assets/icon.svg" width="42" height="42" alt="">
+    <h2 id="planner-title"></h2>
+    <p id="model-intro"></p>
+    <p id="model-steps"></p>
+    <a class="text-link" id="model-guide" href="https://github.com/nafisfaysal/OpenSkydive#choose-your-models">View setup guide <svg class="icon" aria-hidden="true"><use href="#icon-out"/></svg></a>
+  </dialog>
+</body>
+</html>

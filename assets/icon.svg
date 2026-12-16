@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 128 128">
+  <title>Canopy — OpenSkydive</title>
+  <defs>
+    <linearGradient id="sky" x2="0.35" y2="1">
+      <stop stop-color="#213842"/><stop offset="1" stop-color="#0C161F"/>
+    </linearGradient>
+  </defs>
+  <rect x="1" y="1" width="126" height="126" rx="29" fill="url(#sky)"/>
+  <rect x="1.5" y="1.5" width="125" height="125" rx="28.5" stroke="#FFFFFF" stroke-opacity=".14" fill="none"/>
+  <g transform="rotate(-10 64 64)">
+    <path d="M17 65C17 43 33 23 54 20C45 28 40 43 39 61Q28 58 17 65Z" fill="#37C69E"/>
+    <path d="M44 60C46 35 55 19 64 19C73 19 82 35 84 60Q64 53 44 60Z" fill="#89F5D3"/>
+    <path d="M89 61C88 43 83 28 74 20C95 23 111 43 111 65Q100 58 89 61Z" fill="#50E4B8"/>
+    <path d="M25 71L53 92M103 71L75 92" fill="none" stroke="#67EDC0" stroke-width="5.5" stroke-linecap="round"/>
+    <path d="M61 67Q64 60 67 67L82 104Q84 109 79 107L64 100L49 107Q44 109 46 104Z" fill="#F6FFFC"/>
+  </g>
+</svg>
