@@ -271,6 +271,25 @@ struct Planner: Planning {
                 "model": config.model, "instructions": input.visionInstructions, "store": false,
                 "input": [["role": "user", "content": content]], "text": ["format": format],
             ]
+        case .trustedRouter:
+            url = URL(string: "https://api.trustedrouter.com/v1/chat/completions")!
+            headers["Authorization"] = "Bearer " + key
+            let parts: [Object] = [
+                ["type": "text", "text": input.prompt],
+                ["type": "image_url", "image_url": ["url": "data:image/jpeg;base64," + encoded]],
+            ]
+            let format: Object = [
+                "type": "json_schema",
+                "json_schema": ["name": "desktop_step", "strict": true, "schema": schema],
+            ]
+            body = [
+                "model": config.model, "stream": false, "max_completion_tokens": 2048,
+                "messages": [
+                    ["role": "system", "content": input.visionInstructions],
+                    ["role": "user", "content": parts],
+                ],
+                "response_format": format,
+            ]
         case .anthropic:
             url = URL(string: "https://api.anthropic.com/v1/messages")!
             headers["x-api-key"] = key
@@ -338,6 +357,15 @@ struct Planner: Planning {
                 items.first?["type"] as? String == "output_text"
             else { throw invalid }
             content = items.first?["text"] as? String
+        case .trustedRouter:
+            guard let choices = root["choices"] as? [Object], choices.count == 1,
+                let choice = choices.first, choice["finish_reason"] as? String == "stop",
+                let message = choice["message"] as? Object, message["role"] as? String == "assistant",
+                message["refusal"] == nil || message["refusal"] is NSNull,
+                message["tool_calls"] == nil || message["tool_calls"] is NSNull,
+                message["function_call"] == nil || message["function_call"] is NSNull
+            else { throw invalid }
+            content = message["content"] as? String
         case .anthropic:
             // Adaptive thinking may precede the answer. Never interpret it
             // (or a refusal, tool request or truncated reply) as an action.

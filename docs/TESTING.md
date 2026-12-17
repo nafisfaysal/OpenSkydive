@@ -16,7 +16,7 @@ Use `./scripts/check-app.sh --dark` to check dark mode. Add `--save-panels` to s
 
 ## Model providers
 
-The default suite checks request URLs, headers, image encoding and action schemas. `CloudTransportTests` intercepts HTTP in memory for OpenAI, Anthropic, Gemini and Ollama and sends each decoded action through the agent to Practice. It also checks oversized replies and cloud authentication failures. `CloudSessionTests` checks consent, cancellation and separation of provider keys. No real API key, account or local server is required. These fixtures cannot verify a live endpoint or the quality of a paid model.
+The default suite checks request URLs, headers, image encoding and action schemas. `CloudTransportTests` intercepts HTTP in memory for OpenAI, TrustedRouter, Anthropic, Gemini and Ollama and sends each decoded action through the agent to Practice. It also checks oversized replies and cloud authentication failures. `CloudSessionTests` checks consent, cancellation and separation of provider keys. No real API key, account or local server is required. These fixtures cannot verify a live endpoint or the quality of a paid model.
 
 The [comparison with Freefall](../benchmarks/README.md) has two virtual screens and a separate scripted control. Its timing ends when a virtual executor receives a command. The latency tests below include the change in the Practice note.
 

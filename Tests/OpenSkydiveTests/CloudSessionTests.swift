@@ -5,7 +5,7 @@ import XCTest
 final class CloudSessionTests: XCTestCase {
     @MainActor func testProviderSwitchNeverReusesConsentOrCredentials() {
         let session = Session()
-        let cloud: [Engine] = [.openAI, .anthropic, .gemini]
+        let cloud: [Engine] = [.openAI, .trustedRouter, .anthropic, .gemini]
         for (index, provider) in cloud.enumerated() {
             session.engine = provider
             XCTAssertTrue(provider.vision && provider.cloud)
@@ -76,9 +76,30 @@ final class CloudSessionTests: XCTestCase {
         XCTAssertFalse(session.board.starred)
     }
 
+    @MainActor func testTrustedRouterModelChangeAndResetRevokeSharing() {
+        let session = Session()
+        session.engine = .trustedRouter
+        session.apiKey = "fixture"
+        let originalModel = session.modelName
+        let setting = Engine.trustedRouter.modelSetting!
+        let savedModel = UserDefaults.standard.object(forKey: setting.key)
+        defer { UserDefaults.standard.set(savedModel, forKey: setting.key) }
+
+        session.cloudOK = true
+        session.modelName = originalModel + "-fixture"
+        XCTAssertFalse(session.cloudOK)
+        XCTAssertTrue(session.options.apiKey.isEmpty)
+
+        session.cloudOK = true
+        session.resetConversation()
+        XCTAssertFalse(session.cloudOK)
+        XCTAssertTrue(session.options.apiKey.isEmpty)
+        XCTAssertEqual(session.apiKey, "fixture")
+    }
+
     func testEveryCloudProviderHasDistinctSettings() {
         let cloud = Engine.allCases.filter(\.cloud)
-        XCTAssertEqual(Set(cloud), [.openAI, .anthropic, .gemini])
+        XCTAssertEqual(Set(cloud), [.openAI, .trustedRouter, .anthropic, .gemini])
         XCTAssertEqual(Set(cloud.compactMap(\.keyVariable)).count, cloud.count)
         XCTAssertEqual(Set(cloud.compactMap { $0.modelSetting?.key }).count, cloud.count)
         XCTAssertFalse(Engine.ollama.cloud)

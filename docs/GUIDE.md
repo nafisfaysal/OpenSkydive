@@ -128,6 +128,7 @@ Choose **Settings → Model → Planner**. Direct commands such as `Circle Color
 | Planner | Default model ID | Environment variable |
 | --- | --- | --- |
 | [OpenAI](https://platform.openai.com/api-keys) | `gpt-5.4-mini` | `OPENAI_API_KEY` |
+| TrustedRouter | `anthropic/claude-haiku-5.5` | `TRUSTEDROUTER_API_KEY` |
 | [Anthropic Claude](https://platform.claude.com/settings/keys) | `claude-haiku-5-5` | `ANTHROPIC_API_KEY` |
 | [Google Gemini](https://aistudio.google.com/apikey) | `gemini-3.5-flash-lite` | `GEMINI_API_KEY` |
 

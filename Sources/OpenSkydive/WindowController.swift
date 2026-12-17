@@ -479,7 +479,11 @@ final class WindowController: NSObject, NSApplicationDelegate {
             for provider in Engine.allCases where provider.cloud {
                 session.engine = provider
                 guard !session.cloudOK, session.apiKey.isEmpty else { throw DiveError("Unexpected cloud settings.") }
-                try await capture(provider == .openAI ? "cloud" : (provider == .anthropic ? "anthropic" : "gemini"))
+                let previews: [Engine: String] = [
+                    .openAI: "cloud", .trustedRouter: "trustedrouter", .anthropic: "anthropic", .gemini: "gemini",
+                ]
+                guard let preview = previews[provider] else { throw DiveError("Missing cloud preview.") }
+                try await capture(preview)
             }
             session.engine = .device
             session.drawer = .none
