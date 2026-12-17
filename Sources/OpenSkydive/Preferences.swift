@@ -213,7 +213,7 @@ struct Preferences: View {
                 "Sends a screenshot, labels, your request and recent steps to Ollama at 127.0.0.1:11434. Choose an installed local model and check your server’s privacy settings."
             )
             Text("ollama pull qwen3-vl:4b").font(Theme.shortcut).textSelection(.enabled).foregroundStyle(Theme.accent)
-        case .openAI, .trustedRouter, .anthropic, .gemini:
+        case .openAI, .trustedRouter, .openDesign, .anthropic, .gemini:
             TextField("Vision model ID", text: $s.modelName)
                 .accessibilityLabel("\(s.engine.rawValue) model ID")
             HStack {

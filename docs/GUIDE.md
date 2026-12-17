@@ -129,6 +129,7 @@ Choose **Settings → Model → Planner**. Direct commands such as `Circle Color
 | --- | --- | --- |
 | [OpenAI](https://platform.openai.com/api-keys) | `gpt-5.4-mini` | `OPENAI_API_KEY` |
 | TrustedRouter | `anthropic/claude-haiku-5.5` | `TRUSTEDROUTER_API_KEY` |
+| [OpenDesign Go](https://go.open-design.ai/?utm_source=affiliate&utm_medium=creator&utm_campaign=affiliate_evergreen&utm_content=aff_054&ref=81efd39f36bc4e15b4aebd230e23809e) | `gpt-6-luna` | `OPENDESIGN_API_KEY` |
 | [Anthropic Claude](https://platform.claude.com/settings/keys) | `claude-haiku-5-5` | `ANTHROPIC_API_KEY` |
 | [Google Gemini](https://aistudio.google.com/apikey) | `gemini-3.5-flash-lite` | `GEMINI_API_KEY` |
 
