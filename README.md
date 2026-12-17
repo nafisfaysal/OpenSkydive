@@ -24,7 +24,7 @@
 
 **Start free on your Mac.** Speech recognition and text detection run locally. Commands like `Circle Star` and `Click Star` work without an account, API key or model download. In [30 warm Practice trials](#performance), the median time from accepting `Click Star` as text to changing the note was **88 ms**, including Apple Vision OCR.
 
-**Choose where to plan.** For broader requests, use Apple Intelligence, Qwen or Ollama locally. You can also connect OpenAI, TrustedRouter, OpenDesign Go, Anthropic Claude or Google Gemini. [Cloud sharing](SECURITY.md#data-flow) is off by default.
+**Choose where to plan.** For broader requests, use Apple Intelligence, Qwen or Ollama locally. You can also connect OpenAI, TrustedRouter, OpenDesign Go, Hopscotch, Anthropic Claude or Google Gemini. [Cloud sharing](SECURITY.md#data-flow) is off by default.
 
 ## Quick start
 
@@ -134,6 +134,7 @@ Start in **Practice** with a clean sample note. Choose a provider under **Settin
 | [OpenAI](https://platform.openai.com/api-keys) | Responses | `gpt-5.4-mini` | `OPENAI_API_KEY` |
 | TrustedRouter | Chat Completions | `anthropic/claude-haiku-5.5` | `TRUSTEDROUTER_API_KEY` |
 | [OpenDesign Go](https://go.open-design.ai/?utm_source=affiliate&utm_medium=creator&utm_campaign=affiliate_evergreen&utm_content=aff_054&ref=81efd39f36bc4e15b4aebd230e23809e) | Chat Completions | `gpt-6-luna` | `OPENDESIGN_API_KEY` |
+| [Hopscotch](https://platform.hopscotchlabs.ai/keys) | Chat Completions | `google-aistudio/gemini-4-neon` | `HOPSCOTCH_API_KEY` |
 | [Anthropic Claude](https://platform.claude.com/settings/keys) | Messages | `claude-haiku-5-5` | `ANTHROPIC_API_KEY` |
 | [Google Gemini](https://aistudio.google.com/apikey) | generateContent | `gemini-3.5-flash-lite` | `GEMINI_API_KEY` |
 
