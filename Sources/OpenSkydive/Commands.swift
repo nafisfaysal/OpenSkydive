@@ -50,6 +50,15 @@ struct Command: Equatable {
         if ["scroll down", "scroll up", "scroll left", "scroll right"].contains(lower) {
             return Command(step: .init(action: .scroll, text: String(lower.dropFirst(7))))
         }
+        // A punctuated RU transcript can take the same local path as "scroll down".
+        var phrase = lower
+        if let last = phrase.last, ".!".contains(last) { phrase.removeLast() }
+        let words = phrase.split(separator: " ")
+        if words.count == 2, ["прокрути", "листай", "пролистай"].contains(String(words[0])),
+            let direction = ["вниз": "down", "вверх": "up", "влево": "left", "вправо": "right"][String(words[1])]
+        {
+            return Command(step: .init(action: .scroll, text: direction))
+        }
         let phrases: [(String, Action)] = [
             ("type ", .type), ("press ", .key), ("note ", .note), ("open ", .open), ("launch ", .open),
             ("double click ", .doubleClick), ("double-click ", .doubleClick), ("right click ", .rightClick),

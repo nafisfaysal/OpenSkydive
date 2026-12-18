@@ -44,6 +44,23 @@
     }
 
     final class SpeechTests: XCTestCase {
+        func testRussianNavigationRequiresACompleteCommand() {
+            for (phrase, direction) in [
+                ("Прокрути вниз.", "down"), ("листай вверх!", "up"),
+                ("пролистай влево", "left"), ("прокрути вправо", "right"),
+            ] {
+                XCTAssertEqual(Command.parse(phrase), Command.parse("scroll " + direction))
+                XCTAssertNotNil(Command.parse(phrase))
+            }
+            for phrase in ["не листай вниз", "листай вниз?", "листай вниз и нажми", "«листай вниз»"] {
+                XCTAssertNil(Command.parse(phrase))
+            }
+            XCTAssertTrue(SpeechBoundary.stops("Стоп!"))
+            XCTAssertTrue(SpeechBoundary.stops("Остановись."))
+            XCTAssertFalse(SpeechBoundary.stops("Напечатай стоп"))
+            XCTAssertFalse(SpeechBoundary.stops("Не остановись"))
+        }
+
         func testPolicyAllowsOnlyCompleteCommandsToUseShortPause() {
             XCTAssertEqual(SpeechBoundary.delay(for: "Click Star"), 0.32)
             XCTAssertEqual(SpeechBoundary.delay(for: "Circle Color then click Star"), 0.48)
