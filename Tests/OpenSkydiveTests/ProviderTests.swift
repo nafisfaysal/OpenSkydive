@@ -118,6 +118,54 @@ final class ProviderTests: XCTestCase {
         }
     }
 
+    func testHopscotchChatRequest() throws {
+        let input = input(.hopscotch, model: "google-aistudio/gemini-4-neon")
+        let request = try Planner.networkRequest(input)
+        XCTAssertEqual(request.url?.absoluteString, "https://api.hopscotchlabs.ai/v1/chat/completions")
+        XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer fixture-secret")
+        XCTAssertNil(request.value(forHTTPHeaderField: "x-api-key"))
+        XCTAssertNil(request.value(forHTTPHeaderField: "x-goog-api-key"))
+        let json = try body(request)
+        XCTAssertEqual(json["model"] as? String, input.options.model)
+        XCTAssertEqual(json["stream"] as? Bool, false)
+        XCTAssertEqual(json["max_tokens"] as? Int, 2048)
+        XCTAssertNil(json["max_completion_tokens"])
+        let messages = try XCTUnwrap(json["messages"] as? [Object])
+        XCTAssertEqual(messages.compactMap { $0["role"] as? String }, ["system", "user"])
+        XCTAssertEqual(messages.first?["content"] as? String, input.visionInstructions)
+        let parts = try XCTUnwrap(messages.last?["content"] as? [Object])
+        XCTAssertEqual(parts.compactMap { $0["type"] as? String }, ["text", "image_url"])
+        XCTAssertEqual(parts.first?["text"] as? String, input.prompt)
+        XCTAssertEqual(parts.last?["image_url"] as? [String: String], ["url": "data:image/jpeg;base64,AQID"])
+        let format = try XCTUnwrap(json["response_format"] as? Object)
+        XCTAssertEqual(format["type"] as? String, "json_schema")
+        let schema = try XCTUnwrap(format["json_schema"] as? Object)
+        XCTAssertEqual(schema["strict"] as? Bool, true)
+        try checkSchema(schema["schema"])
+    }
+
+    func testHopscotchRequiresOneCompletedAssistantAction() throws {
+        func decode(_ message: Object, finish: String = "stop", count: Int = 1) throws -> Step {
+            let choices = Array(repeating: ["finish_reason": finish, "message": message] as Object, count: count)
+            let data = try JSONSerialization.data(withJSONObject: ["choices": choices])
+            return try Planner.decode(data, engine: .hopscotch)
+        }
+        let message: Object = ["role": "assistant", "content": answer]
+        XCTAssertEqual(try decode(message), Step(action: .point, target: 1, reason: "Here"))
+        for finish in ["length", "content_filter", "tool_calls", ""] {
+            XCTAssertThrowsError(try decode(message, finish: finish))
+        }
+        XCTAssertThrowsError(try decode(message, count: 2))
+        for (field, value) in [
+            ("role", "user"), ("refusal", "No"), ("tool_calls", [["id": "fixture"]]),
+            ("content", answer.replacingOccurrences(of: "point", with: "invalid")),
+        ] as [(String, Any)] {
+            var invalid = message
+            invalid[field] = value
+            XCTAssertThrowsError(try decode(invalid))
+        }
+    }
+
     func testClaudeMessage() throws {
         let input = input(.anthropic, model: "claude-haiku-5-5")
         let request = try Planner.networkRequest(input)
@@ -183,7 +231,7 @@ final class ProviderTests: XCTestCase {
                 XCTAssertThrowsError(try Planner.networkRequest(input(engine, model: model)), model)
             }
         }
-        for engine in [Engine.openAI, .trustedRouter, .openDesign, .anthropic, .gemini] {
+        for engine in [Engine.openAI, .trustedRouter, .openDesign, .hopscotch, .anthropic, .gemini] {
             for key in ["", "  ", "in valid", "key\r\nHeader: injected", "\u{0}bad", "non-ascii-é"] {
                 XCTAssertThrowsError(try Planner.networkRequest(input(engine, key: key)))
             }
@@ -348,7 +396,7 @@ final class ProviderTests: XCTestCase {
         XCTAssertEqual(try Planner.decode(openAI, engine: .openAI), step)
     }
     @MainActor func testCloudConsent() {
-        for engine in [Engine.openAI, .trustedRouter, .openDesign, .anthropic, .gemini] {
+        for engine in [Engine.openAI, .trustedRouter, .openDesign, .hopscotch, .anthropic, .gemini] {
             let session = Session()
             session.engine = engine
             session.apiKey = "placeholder"
