@@ -271,10 +271,13 @@ struct Planner: Planning {
                 "model": config.model, "instructions": input.visionInstructions, "store": false,
                 "input": [["role": "user", "content": content]], "text": ["format": format],
             ]
-        case .trustedRouter, .openDesign:
-            let endpoint = input.options.engine == .openDesign
-                ? "https://amr-link.open-design.ai/v1/chat/completions"
-                : "https://api.trustedrouter.com/v1/chat/completions"
+        case .trustedRouter, .openDesign, .martLLM:
+            let endpoint: String
+            switch input.options.engine {
+            case .openDesign: endpoint = "https://amr-link.open-design.ai/v1/chat/completions"
+            case .martLLM: endpoint = "https://api.martllm.com/v1/chat/completions"
+            default: endpoint = "https://api.trustedrouter.com/v1/chat/completions"
+            }
             url = URL(string: endpoint)!
             headers["Authorization"] = "Bearer " + key
             let parts: [Object] = [
@@ -360,7 +363,7 @@ struct Planner: Planning {
                 items.first?["type"] as? String == "output_text"
             else { throw invalid }
             content = items.first?["text"] as? String
-        case .trustedRouter, .openDesign:
+        case .trustedRouter, .openDesign, .martLLM:
             guard let choices = root["choices"] as? [Object], choices.count == 1,
                 let choice = choices.first, choice["finish_reason"] as? String == "stop",
                 let message = choice["message"] as? Object, message["role"] as? String == "assistant",

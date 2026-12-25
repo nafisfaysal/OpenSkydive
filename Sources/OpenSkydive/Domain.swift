@@ -14,6 +14,7 @@ enum Engine: String, CaseIterable {
     case openAI = "OpenAI"
     case trustedRouter = "TrustedRouter"
     case openDesign = "OpenDesign Go"
+    case martLLM = "MartLLM"
     case anthropic = "Anthropic Claude"
     case gemini = "Google Gemini"
 
@@ -24,6 +25,7 @@ enum Engine: String, CaseIterable {
         case .openAI: return "OPENAI_API_KEY"
         case .trustedRouter: return "TRUSTEDROUTER_API_KEY"
         case .openDesign: return "OPENDESIGN_API_KEY"
+        case .martLLM: return "MARTLLM_API_KEY"
         case .anthropic: return "ANTHROPIC_API_KEY"
         case .gemini: return "GEMINI_API_KEY"
         case .device, .qwen, .ollama: return nil
@@ -36,6 +38,7 @@ enum Engine: String, CaseIterable {
         case .openAI: return ("openai", "gpt-5.4-mini")
         case .trustedRouter: return ("trustedRouterModel", "anthropic/claude-haiku-5.5")
         case .openDesign: return ("openDesignModel", "gpt-6-luna")
+        case .martLLM: return ("martLLMModel", "google/gemini-3.1-flash-lite")
         case .anthropic: return ("anthropicModel", "claude-haiku-5-5")
         case .gemini: return ("geminiModel", "gemini-3.5-flash-lite")
         case .device, .qwen: return nil
